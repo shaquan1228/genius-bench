@@ -10,9 +10,10 @@ from urllib.request import Request, urlopen
 
 PACKAGE = "genius-bench-kernel"
 PYTHON_PACKAGE = PACKAGE.replace("-", "_")
+NOT_FOUND = object()
 
 
-def published_checksums(registry, version):
+def registry_metadata(registry, version):
     urls = {
         "crates-io": f"https://crates.io/api/v1/crates/{PACKAGE}/{version}",
         "pypi": f"https://pypi.org/pypi/{PACKAGE}/{version}/json",
@@ -26,28 +27,31 @@ def published_checksums(registry, version):
     )
     try:
         with urlopen(request, timeout=30) as response:
-            data = json.load(response)
+            return json.load(response)
     except HTTPError as error:
         error.close()
         if error.code == 404:
-            return {}
+            return NOT_FOUND
         raise
 
-    if registry == "crates-io":
-        release = data["version"]
-        if release["num"] != version:
-            raise ValueError(f"Unexpected crates.io version: {release['num']}")
-        return {
-            f"{PACKAGE}-{version}.crate": None
-            if release["yanked"]
-            else release["checksum"]
-        }
-    if registry == "pypi":
-        return {
-            entry["filename"]: None if entry["yanked"] else entry["digests"]["sha256"]
-            for entry in data["urls"]
-        }
 
+def crate_checksums(data, version):
+    release = data["version"]
+    if release["num"] != version:
+        raise ValueError(f"Unexpected crates.io version: {release['num']}")
+    return {
+        f"{PACKAGE}-{version}.crate": None if release["yanked"] else release["checksum"]
+    }
+
+
+def python_checksums(data, _version):
+    return {
+        entry["filename"]: None if entry["yanked"] else entry["digests"]["sha256"]
+        for entry in data["urls"]
+    }
+
+
+def gem_checksums(data, version):
     gems = {}
     for entry in data:
         if entry["number"] == version:
@@ -57,7 +61,19 @@ def published_checksums(registry, version):
     return gems
 
 
-def stage_release(registry, version, artifacts, pending):
+def published_checksums(registry, version):
+    data = registry_metadata(registry, version)
+    if data is NOT_FOUND:
+        return {}
+    readers = {
+        "crates-io": crate_checksums,
+        "pypi": python_checksums,
+        "rubygems": gem_checksums,
+    }
+    return readers[registry](data, version)
+
+
+def validate_artifacts(registry, version, files):
     patterns = {
         "crates-io": [f"{PACKAGE}-{version}.crate"],
         "pypi": [
@@ -66,33 +82,44 @@ def stage_release(registry, version, artifacts, pending):
         ],
         "rubygems": [f"{PACKAGE}-{version}.gem", f"{PACKAGE}-{version}-*.gem"],
     }
+    for artifact in files:
+        validate_artifact(artifact, patterns[registry], registry, version)
+
+
+def validate_artifact(artifact, patterns, registry, version):
+    if not artifact.is_file() or not any(
+        fnmatchcase(artifact.name, pattern) for pattern in patterns
+    ):
+        raise ValueError(f"Unexpected {registry} artifact for {version}: {artifact}")
+
+
+def verify_published_artifact(registry, artifact, checksum):
+    if checksum is None:
+        raise ValueError(f"{registry} has yanked {artifact.name}")
+    with artifact.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != checksum:
+            raise ValueError(f"{registry} already contains a different {artifact.name}")
+
+
+def missing_artifacts(registry, files, published):
+    missing = []
+    for artifact in files:
+        if artifact.name in published:
+            verify_published_artifact(registry, artifact, published[artifact.name])
+        else:
+            missing.append(artifact)
+    return missing
+
+
+def stage_release(registry, version, artifacts, pending):
     files = sorted(artifacts.iterdir())
     if not files:
         raise ValueError(f"No artifacts in {artifacts}")
     if pending.exists():
         raise ValueError(f"Staging directory already exists: {pending}")
-    for artifact in files:
-        if not artifact.is_file() or not any(
-            fnmatchcase(artifact.name, pattern) for pattern in patterns[registry]
-        ):
-            raise ValueError(
-                f"Unexpected {registry} artifact for {version}: {artifact}"
-            )
-
+    validate_artifacts(registry, version, files)
     published = published_checksums(registry, version)
-    missing = []
-    for artifact in files:
-        if artifact.name not in published:
-            missing.append(artifact)
-            continue
-        checksum = published[artifact.name]
-        if checksum is None:
-            raise ValueError(f"{registry} has yanked {artifact.name}")
-        with artifact.open("rb") as stream:
-            if hashlib.file_digest(stream, "sha256").hexdigest() != checksum:
-                raise ValueError(
-                    f"{registry} already contains a different {artifact.name}"
-                )
+    missing = missing_artifacts(registry, files, published)
 
     with TemporaryDirectory(dir=pending.parent) as workspace:
         staged = Path(workspace) / "pending"
@@ -103,7 +130,7 @@ def stage_release(registry, version, artifacts, pending):
     return bool(missing)
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(
         description="Stage missing release files after verifying published checksums."
     )
@@ -117,3 +144,7 @@ if __name__ == "__main__":
         if stage_release(args.registry, args.version, args.artifacts, args.pending)
         else "false"
     )
+
+
+if __name__ == "__main__":
+    main()

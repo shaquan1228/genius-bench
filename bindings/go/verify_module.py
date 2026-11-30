@@ -57,9 +57,13 @@ def verify(version, repository):
         )
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description="Grade from a downloaded Go module.")
     parser.add_argument("version")
     parser.add_argument("--repository", type=Path)
     args = parser.parse_args()
     verify(args.version, args.repository)
+
+
+if __name__ == "__main__":
+    main()

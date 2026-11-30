@@ -11,12 +11,14 @@ build_archive() {
 }
 
 package_module() {
-    local module_path=$1 bundle=$2 release_tag=$3 output=$4
+    local module_path=${MODULE_PATH:?MODULE_PATH is required}
+    local bundle=${RUNNER_TEMP:?RUNNER_TEMP is required}/go.bundle
+    local release_tag=${RELEASE_TAG:-}
+    local output=${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}
     local version object
 
     version=$(python3 scripts/release_version.py)
-    object=$(bash scripts/package_go_module.sh \
-        "$module_path" "$version" "$bundle" "$release_tag")
+    object=$(bash scripts/package_go_module.sh "$module_path" "$version" "$bundle" "$release_tag")
     printf 'version=%s\nobject=%s\n' "$version" "$object" >>"$output"
 }
 
@@ -49,35 +51,33 @@ publish_module() {
     git push origin "$expected_object:$ref"
 }
 
-main() {
-    if [[ $# -ne 1 ]]; then
-        printf 'Usage: update_go_module.sh archive|package|install|publish\n' >&2
-        exit 2
-    fi
+update_packaged_module() {
+    local operation=$1
+    local module_path=${MODULE_PATH:?MODULE_PATH is required}
+    local version=${VERSION:?VERSION is required}
+    local bundle=${RUNNER_TEMP:?RUNNER_TEMP is required}/go.bundle
+    local object=${MODULE_OBJECT:?MODULE_OBJECT is required}
+    "${operation}_module" "$module_path" "$version" "$bundle" "$object"
+}
 
+update_module() {
     case "$1" in
-        archive)
-            build_archive "${PLATFORM:?PLATFORM is required}"
-            ;;
-        package)
-            package_module \
-                "${MODULE_PATH:?MODULE_PATH is required}" \
-                "${RUNNER_TEMP:?RUNNER_TEMP is required}/go.bundle" \
-                "${RELEASE_TAG:-}" \
-                "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
-            ;;
-        install | publish)
-            "${1}_module" \
-                "${MODULE_PATH:?MODULE_PATH is required}" \
-                "${VERSION:?VERSION is required}" \
-                "${RUNNER_TEMP:?RUNNER_TEMP is required}/go.bundle" \
-                "${MODULE_OBJECT:?MODULE_OBJECT is required}"
-            ;;
+        archive) build_archive "${PLATFORM:?PLATFORM is required}" ;;
+        package) package_module ;;
+        install | publish) update_packaged_module "$1" ;;
         *)
             printf 'Unknown Go module operation: %s\n' "$1" >&2
             exit 2
             ;;
     esac
+}
+
+main() {
+    if [[ $# -ne 1 ]]; then
+        printf 'Usage: update_go_module.sh archive|package|install|publish\n' >&2
+        exit 2
+    fi
+    update_module "$1"
 }
 
 main "$@"

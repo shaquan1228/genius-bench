@@ -24,21 +24,26 @@ def release_tag(rust, python, ruby):
     return f"v{rust}"
 
 
+def ruby_version():
+    source = (ROOT / "bindings/ruby/lib/genius_bench/version.rb").read_text()
+    version = re.search(r'^\s*VERSION = "([^"]+)"$', source, flags=re.MULTILINE)
+    if version is None:
+        raise ValueError("Cannot find Ruby package version")
+    return version[1]
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Check the release versions and print the root Git tag."
     )
     parser.add_argument("tag", nargs="?", help="expected root Git tag")
     args = parser.parse_args()
-    ruby_source = (ROOT / "bindings/ruby/lib/genius_bench/version.rb").read_text()
-    ruby = re.search(r'^\s*VERSION = "([^"]+)"$', ruby_source, flags=re.MULTILINE)
-    if ruby is None:
-        parser.exit(1, "Cannot find Ruby package version\n")
     try:
+        ruby = ruby_version()
         tag = release_tag(
             manifest("Cargo.toml")["workspace"]["package"]["version"],
             manifest("bindings/python/pyproject.toml")["project"]["version"],
-            ruby[1],
+            ruby,
         )
     except ValueError as error:
         parser.exit(1, f"{error}\n")

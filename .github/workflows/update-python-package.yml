@@ -49,7 +49,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.12", "3.13", "3.14"]
         platform:
           - os: ubuntu-24.04
             label: linux-x86_64
@@ -61,15 +60,21 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           version: "0.11.11"
-          python-version: ${{ matrix.python }}
+          python-version: "3.12"
       - uses: actions/download-artifact@v4
         with:
           name: wheel-${{ matrix.platform.label }}
           path: dist
       - name: Verify the installed kernel and its type declarations
-        run: uv run --no-project --python "${{ matrix.python }}" python bindings/python/verify_wheel.py --wheel dist/*.whl
+        run: |
+          status=0
+          for version in 3.12 3.13 3.14; do
+            echo "::group::Verify Python $version"
+            uv run --no-project --python "$version" python bindings/python/verify_wheel.py --wheel dist/*.whl || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
       - name: Install the wheel in a fresh pip project
-        if: matrix.python == '3.12'
         run: uv run --no-project --python 3.12 bash scripts/verify_install.sh --local python dist
 
   source:

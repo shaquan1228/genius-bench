@@ -1,4 +1,4 @@
-.PHONY: all check check-go clean install-hooks
+.PHONY: all check check-go check-release-crap clean install-hooks
 
 CARGO ?= cargo
 PYTHON ?= python3
@@ -14,6 +14,12 @@ check:
 
 check-go:
 	$(PYTHON) bindings/go/check.py --cargo "$(CARGO)"
+
+check-release-crap:
+	$(UV) run --no-project --python 3.12 \
+	    --with coverage==7.13.1 --with radon==6.0.1 \
+	    --with tree-sitter==0.25.2 --with tree-sitter-bash==0.25.1 \
+	    python scripts/check_release_crap.py
 
 clean:
 	rm -rf target bindings/go/native/target bindings/ruby/target bindings/ruby/tmp bindings/ruby/pkg bindings/ruby/LICENSE bindings/python/dist

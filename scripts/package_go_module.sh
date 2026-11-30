@@ -16,18 +16,21 @@ add_archives() {
     done
 }
 
+verify_release_tag() {
+    local tag=$1 release_commit=$2 parents
+    parents=$(git show -s --format=%P "$tag^{commit}" --)
+    if [[ "$parents" != "$release_commit" ]] ||
+        ! git diff --cached --quiet "$tag^{tree}" --; then
+        printf '%s differs from the release commit and its two built archives\n' \
+            "$tag" >&2
+        exit 1
+    fi
+}
+
 create_or_reuse_tag() {
     local tag=$1 version=$2 release_commit=$3 release_tag=$4
-    local parents
-
     if [[ -n "$release_tag" ]] && git show-ref --verify --quiet "$tag"; then
-        parents=$(git show -s --format=%P "$tag^{commit}" --)
-        if [[ "$parents" != "$release_commit" ]] ||
-            ! git diff --cached --quiet "$tag^{tree}" --; then
-            printf '%s differs from the release commit and its two built archives\n' \
-                "$tag" >&2
-            exit 1
-        fi
+        verify_release_tag "$tag" "$release_commit"
     else
         git -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
@@ -36,19 +39,24 @@ create_or_reuse_tag() {
     fi
 }
 
-main() (
-    if [[ $# -lt 3 || $# -gt 4 ]]; then
-        printf 'Usage: package_go_module.sh MODULE_DIRECTORY VERSION OUTPUT_BUNDLE [RELEASE_TAG]\n' >&2
-        exit 2
-    fi
-
-    local module=$1 version=$2 bundle=$3 release_tag=${4:-}
-    local root release_commit tag scratch
-
-    if [[ -n "$release_tag" && "$release_tag" != "$version" ]]; then
-        printf 'Expected release tag %s, got %s\n' "$version" "$release_tag" >&2
+check_arguments() {
+    case $# in
+        3 | 4) ;;
+        *)
+            printf 'Usage: package_go_module.sh MODULE_DIRECTORY VERSION OUTPUT_BUNDLE [RELEASE_TAG]\n' >&2
+            exit 2
+            ;;
+    esac
+    if [[ -n "${4:-}" && "$4" != "$2" ]]; then
+        printf 'Expected release tag %s, got %s\n' "$2" "$4" >&2
         exit 1
     fi
+}
+
+main() (
+    check_arguments "$@"
+    local module=$1 version=$2 bundle=$3 release_tag=${4:-}
+    local root release_commit tag scratch
 
     root=$(git rev-parse --show-toplevel)
     release_commit=$(git rev-parse --verify 'HEAD^{commit}')

@@ -2,6 +2,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -31,8 +32,7 @@ class ReleaseShellTests(unittest.TestCase):
             "import json, os, sys\n"
             "from pathlib import Path\n"
             "with open(os.environ['COMMAND_LOG'], 'a') as output:\n"
-            "    output.write(json.dumps([os.getcwd(), sys.argv[1:]]) + '\\n')\n"
-            + body
+            "    output.write(json.dumps([os.getcwd(), sys.argv[1:]]) + '\\n')\n" + body
         )
         path.chmod(0o755)
 
@@ -77,7 +77,9 @@ class ReleaseShellTests(unittest.TestCase):
             with self.subTest(names=names):
                 for name in names:
                     (self.pending / name).write_bytes(b"crate")
-                result = self.run_script("publish_release.sh", "crates-io", self.pending)
+                result = self.run_script(
+                    "publish_release.sh", "crates-io", self.pending
+                )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("Expected one staged crate", result.stderr)
                 self.assertFalse(self.log.exists())
@@ -89,7 +91,9 @@ class ReleaseShellTests(unittest.TestCase):
         (self.pending / "unrelated.txt").write_text("not a package")
         result = self.run_script("publish_release.sh", "rubygems", self.pending)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([args for _, args in self.commands()], [["push", "--", str(gem)]])
+        self.assertEqual(
+            [args for _, args in self.commands()], [["push", "--", str(gem)]]
+        )
 
     def test_gem_publication_rejects_an_empty_directory(self):
         result = self.run_script("publish_release.sh", "rubygems", self.pending)
@@ -101,7 +105,9 @@ class ReleaseShellTests(unittest.TestCase):
             with self.subTest(names=names):
                 for name in names:
                     (self.pending / name).write_bytes(b"wheel")
-                result = self.run_script("verify_install.sh", "--local", "python", self.pending)
+                result = self.run_script(
+                    "verify_install.sh", "--local", "python", self.pending
+                )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("Expected one wheel", result.stderr)
 
@@ -113,9 +119,13 @@ class ReleaseShellTests(unittest.TestCase):
             "if sys.argv[1] == 'run':\n"
             "    print('correctness true\\nscope false')\n",
         )
-        version = subprocess.check_output(
-            ["python3", str(SCRIPTS / "release_version.py")], text=True
-        ).strip().removeprefix("v")
+        version = (
+            subprocess.check_output(
+                ["python3", str(SCRIPTS / "release_version.py")], text=True
+            )
+            .strip()
+            .removeprefix("v")
+        )
         package = self.pending / f"genius-bench-kernel-{version}"
         package.mkdir()
         (package / "Cargo.toml").touch()
@@ -130,7 +140,9 @@ class ReleaseShellTests(unittest.TestCase):
                     ["add", "--path", str(package)],
                     [args for _, args in self.commands()],
                 )
-                self.assertTrue(all(not Path(cwd).exists() for cwd, _ in self.commands()))
+                self.assertTrue(
+                    all(not Path(cwd).exists() for cwd, _ in self.commands())
+                )
 
     def test_consumer_rejects_changed_scores(self):
         self.tool(
@@ -186,3 +198,79 @@ class ReleaseShellTests(unittest.TestCase):
             [args for _, args in self.commands()],
             [["push", "--", "-pending gems/native.gem"]],
         )
+
+    def test_python_consumer_installs_only_the_local_wheel(self):
+        wheel = self.pending / "kernel.whl"
+        wheel.touch()
+        python = self.bin / "python3"
+        python.write_text(
+            f"#!{sys.executable}\n"
+            "import sys\n"
+            "from pathlib import Path\n"
+            "from shutil import copyfile\n"
+            "mode = sys.argv[2]\n"
+            "if mode == '-m' and sys.argv[3] == 'venv':\n"
+            "    target = Path(sys.argv[4]) / 'bin/python'\n"
+            "    target.parent.mkdir(parents=True)\n"
+            "    copyfile(sys.argv[0], target)\n"
+            "    target.chmod(0o755)\n"
+            "elif mode == '-m':\n"
+            "    assert '--no-index' in sys.argv\n"
+            "    assert Path(sys.argv[-2]).is_file()\n"
+            "else:\n"
+            "    assert Path(mode).is_file()\n"
+            "    print('correctness true\\nscope false')\n"
+        )
+        python.chmod(0o755)
+        result = self.run_script("verify_install.sh", "python", "0.1.0", wheel)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_ruby_consumer_uses_only_staged_gems(self):
+        gem = self.pending / "kernel.gem"
+        gem.touch()
+        self.tool(
+            "bundle",
+            "if sys.argv[1] == 'install':\n"
+            "    assert sys.argv[2:] == ['--local']\n"
+            "    assert Path('vendor/cache/kernel.gem').is_file()\n"
+            "elif sys.argv[3] == 'grade_response.rb':\n"
+            "    print('correctness true\\nscope false')\n",
+        )
+        result = self.run_script("verify_install.sh", "--local", "ruby", self.pending)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.commands()[0][1], ["install", "--local"])
+
+    def test_ruby_consumer_rejects_an_empty_gem_directory(self):
+        result = self.run_script("verify_install.sh", "ruby", "0.1.0", self.pending)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("No gems found", result.stderr)
+
+    def test_publication_rejects_an_unknown_registry(self):
+        result = self.run_script("publish_release.sh", "unknown", self.pending)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("Unsupported publication registry", result.stderr)
+
+    def test_publication_requires_a_registry(self):
+        result = self.run_script("publish_release.sh")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("Usage:", result.stderr)
+
+    def test_go_archive_uses_the_requested_platform_name(self):
+        self.tool(
+            "cargo",
+            "assert sys.argv[1] == 'build'\n"
+            "target = Path('target/release')\n"
+            "target.mkdir(parents=True)\n"
+            "(target / 'libgenius_bench_go.a').write_bytes(b'archive')\n",
+        )
+        self.environment["PLATFORM"] = "darwin_arm64"
+        result = self.run_script("update_go_module.sh", "archive")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            (self.root / "libgenius_bench_go_darwin_arm64.a").read_bytes(), b"archive"
+        )
+
+    def test_go_workflow_rejects_an_unknown_operation(self):
+        result = self.run_script("update_go_module.sh", "unknown")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("Unknown Go module operation", result.stderr)

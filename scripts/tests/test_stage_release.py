@@ -2,12 +2,13 @@ import hashlib
 import io
 import json
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.error import HTTPError
 
-from scripts.stage_release import stage_release
+from scripts.stage_release import main, stage_release
 
 VERSION = "0.1.0"
 CRATE = "genius-bench-kernel-0.1.0.crate"
@@ -125,3 +126,44 @@ class StageReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected"):
             self.stage("crates-io")
         self.urlopen.assert_not_called()
+
+    def test_rejects_an_empty_artifact_directory_without_querying_the_registry(self):
+        with self.assertRaisesRegex(ValueError, "No artifacts"):
+            self.stage("pypi")
+        self.urlopen.assert_not_called()
+
+    def test_existing_staging_directory_is_preserved(self):
+        self.build(CRATE)
+        self.pending.mkdir()
+        original = self.pending / CRATE
+        original.write_bytes(b"already staged")
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            self.stage("crates-io")
+        self.assertEqual(original.read_bytes(), b"already staged")
+        self.urlopen.assert_not_called()
+
+    def test_wrong_crate_version_in_registry_metadata_stops_publication(self):
+        self.build(CRATE)
+        self.registry(
+            {"version": {"num": "0.1.1", "checksum": digest(CRATE), "yanked": False}}
+        )
+        with self.assertRaisesRegex(ValueError, "Unexpected crates.io version"):
+            self.stage("crates-io")
+        self.assertFalse(self.pending.exists())
+
+    def test_cli_prints_whether_publication_has_pending_files(self):
+        self.build(CRATE)
+        self.registry(
+            {"version": {"num": VERSION, "checksum": digest(CRATE), "yanked": False}}
+        )
+        output = io.StringIO()
+        arguments = [
+            "stage_release.py",
+            "crates-io",
+            VERSION,
+            str(self.artifacts),
+            str(self.pending),
+        ]
+        with patch("sys.argv", arguments), redirect_stdout(output):
+            main()
+        self.assertEqual(output.getvalue(), "false\n")

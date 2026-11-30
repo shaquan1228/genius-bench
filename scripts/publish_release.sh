@@ -41,10 +41,13 @@ publish_gems() {
 }
 
 main() {
-    if [[ $# -lt 1 || $# -gt 2 ]]; then
-        printf 'Usage: publish_release.sh crates-io|rubygems [STAGING_DIRECTORY]\n' >&2
-        exit 2
-    fi
+    case $# in
+        1 | 2) ;;
+        *)
+            printf 'Usage: publish_release.sh crates-io|rubygems [STAGING_DIRECTORY]\n' >&2
+            exit 2
+            ;;
+    esac
 
     case "$1" in
         crates-io) publish_crate "${2:-pending}" ;;
