@@ -144,3 +144,28 @@ func TestRequiresTaskAndOutcomeConstruction(t *testing.T) {
 		t.Fatal("uninitialized outcome accepted")
 	}
 }
+
+func TestEqualsTextFact(t *testing.T) {
+	spec := declaration("response")
+	const expected = "café\x00ready"
+	spec.Criterion = bench.State{Predicate: &bench.Equals{Path: []string{"status"}, Expected: bench.String(expected)}}
+	task := newTask(t, spec)
+	for _, tc := range []struct {
+		facts []bench.Fact
+		pass  bool
+	}{
+		{[]bench.Fact{{Name: "status", Value: bench.String(expected)}}, true},
+		{[]bench.Fact{{Name: "status", Value: bench.String("ready")}}, false},
+		{nil, false},
+	} {
+		scores, err := task.Grade(newOutcome(t, bench.OutcomeSpec{Facts: tc.facts}))
+		checkScores(t, scores, err, tc.pass, true)
+	}
+	spec.Criterion = bench.State{Predicate: bench.Equals{Path: []string{"response"}, Expected: bench.String(expected)}}
+	spec.Reference.Completion = bench.String(expected)
+	scores, err := newTask(t, spec).GradeReference(bench.Unchecked())
+	checkScores(t, scores, err, true, true)
+	if _, err := bench.NewOutcome(bench.OutcomeSpec{Response: bench.String("\xff")}); err == nil {
+		t.Fatal("accepted invalid UTF-8 response")
+	}
+}

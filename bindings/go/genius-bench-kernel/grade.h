@@ -8,15 +8,18 @@ typedef struct { const char *data; size_t len; } gb_string;
 typedef struct { const gb_string *data; size_t len; } gb_strings;
 typedef struct { gb_string path, contents; } gb_file;
 typedef struct { const gb_file *data; size_t len; } gb_files;
-enum { GB_NULL, GB_FALSE, GB_TRUE };
-typedef struct { gb_string name; uint8_t value; } gb_fact;
+enum { GB_NULL, GB_FALSE, GB_TRUE, GB_STRING };
+typedef struct { uint8_t tag; gb_string text; } gb_value;
+enum { GB_PRESENT, GB_EQUALS };
+typedef struct { gb_string name; gb_value value; } gb_fact;
 typedef struct { const gb_fact *data; size_t len; } gb_facts;
 
 typedef struct {
     gb_string id, prompt;
     gb_files fixture, edits;
-    gb_strings present_path, allowed_files;
-    uint8_t completion;
+    gb_strings predicate_path, allowed_files;
+    gb_value completion, expected;
+    uint8_t predicate;
 } gb_task_input;
 
 enum { GB_UNCHECKED, GB_PASSED, GB_FAILED, GB_INVALID_SUBMISSION, GB_TIMED_OUT, GB_HARNESS_ERROR };
@@ -24,7 +27,7 @@ typedef struct { uint8_t tag; gb_string detail; } gb_verification;
 typedef struct {
     gb_strings changed_files;
     gb_verification verification;
-    uint8_t response;
+    gb_value response;
     gb_facts facts;
 } gb_outcome;
 

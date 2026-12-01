@@ -15,14 +15,18 @@ import (
 	"unsafe"
 )
 
-type Value struct{ tag uint8 }
+type Value struct {
+	tag  uint8
+	text string
+}
 
-func Null() Value { return Value{} }
+func String(value string) Value { return Value{tag: C.GB_STRING, text: value} }
+func Null() Value               { return Value{} }
 func Bool(value bool) Value {
 	if value {
-		return Value{C.GB_TRUE}
+		return Value{tag: C.GB_TRUE}
 	}
-	return Value{C.GB_FALSE}
+	return Value{tag: C.GB_FALSE}
 }
 
 type Verification struct {
@@ -64,18 +68,28 @@ func NewTask(spec TaskSpec) (*Task, error) {
 	if !ok {
 		return nil, errors.New("expected a State criterion")
 	}
-	present, ok := variant[Present](state.Predicate)
-	if !ok {
-		return nil, errors.New("expected a Present predicate")
-	}
-
 	var input nativeInput
 	defer input.Unpin()
+	var path []string
+	var expected Value
+	var kind C.uint8_t
+	if present, ok := variant[Present](state.Predicate); ok {
+		kind, path = C.GB_PRESENT, present.Path
+	} else if equals, ok := variant[Equals](state.Predicate); ok {
+		kind, path, expected = C.GB_EQUALS, equals.Path, equals.Expected
+	} else {
+		return nil, errors.New("expected a Present or Equals predicate")
+	}
 	declaration := C.gb_task_input{
-		id: input.text(spec.ID), prompt: input.text(spec.Instruction.Prompt),
-		fixture: input.files(spec.Fixture), edits: input.files(spec.Reference.Edits),
-		present_path: input.strings(present.Path), allowed_files: input.strings(spec.AllowedFiles),
-		completion: C.uint8_t(spec.Reference.Completion.tag),
+		id:             input.text(spec.ID),
+		prompt:         input.text(spec.Instruction.Prompt),
+		fixture:        input.files(spec.Fixture),
+		edits:          input.files(spec.Reference.Edits),
+		predicate:      kind,
+		predicate_path: input.strings(path),
+		expected:       input.value(expected),
+		allowed_files:  input.strings(spec.AllowedFiles),
+		completion:     input.value(spec.Reference.Completion),
 	}
 	var pointer *C.gb_task
 	if result := C.genius_bench_go_new_task(&declaration, &pointer); result != nil {
@@ -100,7 +114,7 @@ func (task *Task) Grade(outcome Outcome) ([]Score, error) {
 	observation := C.gb_outcome{
 		changed_files: input.strings(spec.ChangedFiles),
 		verification:  input.verification(spec.Verification),
-		response:      C.uint8_t(spec.Response.tag),
+		response:      input.value(spec.Response),
 		facts:         input.facts(spec.Facts),
 	}
 	result := C.genius_bench_go_grade(task.owner.ptr(), &observation)
@@ -155,10 +169,14 @@ func (input *nativeInput) files(files []SourceFile) C.gb_files {
 	return C.gb_files{data: pinSlice(input, items), len: C.size_t(len(items))}
 }
 
+func (input *nativeInput) value(v Value) C.gb_value {
+	return C.gb_value{tag: C.uint8_t(v.tag), text: input.text(v.text)}
+}
+
 func (input *nativeInput) facts(facts []Fact) C.gb_facts {
 	items := make([]C.gb_fact, len(facts))
 	for i, fact := range facts {
-		items[i] = C.gb_fact{name: input.text(fact.Name), value: C.uint8_t(fact.Value.tag)}
+		items[i] = C.gb_fact{name: input.text(fact.Name), value: input.value(fact.Value)}
 	}
 	return C.gb_facts{data: pinSlice(input, items), len: C.size_t(len(items))}
 }

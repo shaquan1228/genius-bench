@@ -85,12 +85,21 @@ impl Buffer<InputFile> {
     }
 }
 
-fn value(tag: u8) -> Result<Value, Reply> {
-    match tag {
-        0 => Ok(Value::Null),
-        1 => Ok(Value::Bool(false)),
-        2 => Ok(Value::Bool(true)),
-        _ => Err(Reply::Invalid("Invalid value tag")),
+#[repr(C)]
+struct InputValue {
+    tag: u8,
+    text: Text,
+}
+
+impl InputValue {
+    fn value(&self) -> Result<Value, Reply> {
+        match self.tag {
+            0 => Ok(Value::Null),
+            1 => Ok(Value::Bool(false)),
+            2 => Ok(Value::Bool(true)),
+            3 => Ok(Value::String(self.text.string()?)),
+            _ => Err(Reply::Invalid("Invalid value tag")),
+        }
     }
 }
 
@@ -100,9 +109,11 @@ struct InputTask {
     prompt: Text,
     fixture: Buffer<InputFile>,
     edits: Buffer<InputFile>,
-    present_path: Buffer<Text>,
+    predicate_path: Buffer<Text>,
     allowed_files: Buffer<Text>,
-    completion: u8,
+    completion: InputValue,
+    expected: InputValue,
+    predicate: u8,
 }
 
 impl InputTask {
@@ -114,14 +125,21 @@ impl InputTask {
                 prompt: self.prompt.string()?,
             },
             Criterion::State {
-                predicate: Predicate::Present {
-                    path: self.present_path.strings()?,
+                predicate: match self.predicate {
+                    0 => Predicate::Present {
+                        path: self.predicate_path.strings()?,
+                    },
+                    1 => Predicate::Equals {
+                        path: self.predicate_path.strings()?,
+                        expected: self.expected.value()?,
+                    },
+                    _ => return Err(Reply::Invalid("Invalid predicate tag")),
                 },
             },
             self.allowed_files.strings()?,
             Reference {
                 edits: self.edits.files()?,
-                completion: value(self.completion)?,
+                completion: self.completion.value()?,
             },
         )
         .map_err(Reply::Validation)
@@ -153,14 +171,14 @@ impl InputVerification {
 #[repr(C)]
 struct InputFact {
     name: Text,
-    value: u8,
+    value: InputValue,
 }
 
 #[repr(C)]
 struct InputOutcome {
     changed_files: Buffer<Text>,
     verification: InputVerification,
-    response: u8,
+    response: InputValue,
     facts: Buffer<InputFact>,
 }
 
@@ -169,12 +187,12 @@ impl InputOutcome {
         Ok(Outcome {
             changed_files: self.changed_files.strings()?,
             verification: self.verification.verification()?,
-            response: value(self.response)?,
+            response: self.response.value()?,
             facts: self
                 .facts
                 .read()?
                 .iter()
-                .map(|fact| Ok((fact.name.string()?, value(fact.value)?)))
+                .map(|fact| Ok((fact.name.string()?, fact.value.value()?)))
                 .collect::<Result<_, Reply>>()?,
         })
     }
@@ -333,9 +351,17 @@ mod tests {
             prompt: "".into(),
             fixture: (&[][..]).into(),
             edits: (&[][..]).into(),
-            present_path: (&[][..]).into(),
+            predicate_path: (&[][..]).into(),
             allowed_files: (&[][..]).into(),
-            completion: 0,
+            completion: InputValue {
+                tag: 0,
+                text: "".into(),
+            },
+            expected: InputValue {
+                tag: 0,
+                text: "".into(),
+            },
+            predicate: 0,
         };
         let mut task = ptr::dangling_mut();
         unsafe {

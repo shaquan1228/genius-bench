@@ -26,7 +26,7 @@ Go requires cgo and a C toolchain to link the bundled Rust archive.
 
 The task asks, “Respond without editing files.” Its criterion checks for a
 response, and its list of allowed files is empty. The candidate responds
-with `true` and changes `extra.txt`. Every example prints the same two scores,
+with `true` and changes `extra.txt`. The Go example also checks the exact response text, `ready`. Every example prints the same two scores,
 in order:
 
 ```text
@@ -42,7 +42,7 @@ check. Follow a language link to run the complete example.
 | [Rust core](crates/semantic-core/examples/grade_response.rs) | `task.grade(&outcome)` | State predicates, answer rubrics, code verifiers |
 | [Python](bindings/python/examples/grade_response.py) | `task.grade(outcome=outcome)` | State predicates, answer rubrics, code verifiers |
 | [Ruby](bindings/ruby/examples/grade_response.rb) | `task.grade(outcome: outcome)` | State predicates, answer rubrics, code verifiers |
-| [Go](bindings/go/genius-bench-kernel/examples/grade_response/main.go) | `task.Grade(outcome)` | State tasks with a presence predicate and boolean or null values |
+| [Go](bindings/go/genius-bench-kernel/examples/grade_response/main.go) | `task.Grade(outcome)` | State tasks with Present and Equals predicates and string, boolean, or null values |
 
 ## What the core grades
 

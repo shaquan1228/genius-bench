@@ -27,6 +27,12 @@ type Predicate interface{ predicate() }
 type State struct{ Predicate Predicate }
 type Present struct{ Path []string }
 
+type Equals struct {
+	Path     []string
+	Expected Value
+}
+
+func (Equals) predicate()  {}
 func (State) criterion()   {}
 func (Present) predicate() {}
 
@@ -54,12 +60,18 @@ type OutcomeSpec struct {
 type Outcome struct{ spec *OutcomeSpec }
 
 func NewOutcome(spec OutcomeSpec) (Outcome, error) {
+	if !utf8.ValidString(spec.Response.text) {
+		return Outcome{}, errors.New("response contains invalid UTF-8")
+	}
 	for _, path := range spec.ChangedFiles {
 		if !utf8.ValidString(path) {
 			return Outcome{}, errors.New("changed file path contains invalid UTF-8")
 		}
 	}
 	for _, fact := range spec.Facts {
+		if !utf8.ValidString(fact.Value.text) {
+			return Outcome{}, errors.New("fact value contains invalid UTF-8")
+		}
 		if !utf8.ValidString(fact.Name) {
 			return Outcome{}, errors.New("fact name contains invalid UTF-8")
 		}
