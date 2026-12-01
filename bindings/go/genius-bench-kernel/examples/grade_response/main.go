@@ -11,8 +11,8 @@ func main() {
 	task, err := bench.NewTask(bench.TaskSpec{
 		ID:          "response-only",
 		Instruction: bench.Instruction{Prompt: "Reply ready without editing files."},
-		Criterion:   bench.State{Predicate: bench.Equals{Path: []string{"response"}, Expected: bench.String("ready")}},
-		Reference:   bench.Reference{Completion: bench.String("ready")},
+		Criterion:   bench.State{Predicate: bench.Equals{Path: []string{"response"}, Expected: "ready"}},
+		Reference:   bench.Reference{Completion: "ready"},
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -20,7 +20,7 @@ func main() {
 	outcome, err := bench.NewOutcome(bench.OutcomeSpec{
 		ChangedFiles: []string{"extra.txt"},
 		Verification: bench.Unchecked(),
-		Response:     bench.String("ready"),
+		Response:     "ready",
 	})
 	if err != nil {
 		log.Fatal(err)

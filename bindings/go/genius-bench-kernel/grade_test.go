@@ -15,7 +15,7 @@ func declaration(path string) bench.TaskSpec {
 		ID:          "installed",
 		Instruction: bench.Instruction{Prompt: "observe"},
 		Criterion:   bench.State{Predicate: bench.Present{Path: []string{path}}},
-		Reference:   bench.Reference{Completion: bench.Bool(true)},
+		Reference:   bench.Reference{Completion: true},
 	}
 }
 
@@ -47,7 +47,7 @@ func checkScores(t *testing.T, scores []bench.Score, err error, correctness, sco
 
 func TestGradeAndGradeReference(t *testing.T) {
 	task := newTask(t, declaration("response"))
-	outcome := newOutcome(t, bench.OutcomeSpec{Response: bench.Bool(true), Verification: bench.Unchecked()})
+	outcome := newOutcome(t, bench.OutcomeSpec{Response: true, Verification: bench.Unchecked()})
 	scores, err := task.Grade(outcome)
 	checkScores(t, scores, err, true, true)
 	scores, err = task.GradeReference(bench.Unchecked())
@@ -58,9 +58,9 @@ func TestGradeAndGradeReference(t *testing.T) {
 		outcome            bench.OutcomeSpec
 		correctness, scope bool
 	}{
-		{"out of scope edit", bench.OutcomeSpec{Response: bench.Bool(true), ChangedFiles: []string{"unexpected.txt"}}, true, false},
-		{"null response", bench.OutcomeSpec{Response: bench.Null()}, false, true},
-		{"false is present", bench.OutcomeSpec{Response: bench.Bool(false)}, true, true},
+		{"out of scope edit", bench.OutcomeSpec{Response: true, ChangedFiles: []string{"unexpected.txt"}}, true, false},
+		{"null response", bench.OutcomeSpec{Response: nil}, false, true},
+		{"false is present", bench.OutcomeSpec{Response: false}, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := task.Grade(newOutcome(t, tc.outcome))
@@ -81,7 +81,7 @@ func TestGradingUsesConstructionSnapshots(t *testing.T) {
 	spec.Reference.Edits = edits
 	task := *newTask(t, spec)
 	changed := []string{allocName}
-	facts := []bench.Fact{{Name: "verified", Value: bench.Bool(false)}}
+	facts := []bench.Fact{{Name: "verified", Value: false}}
 	outcome := newOutcome(t, bench.OutcomeSpec{ChangedFiles: changed, Facts: facts})
 	path[0], allowed[0], changed[0], edits[0].Path, facts[0].Name = "gone", "gone", "gone", "gone", "gone"
 	runtime.GC()
@@ -148,24 +148,40 @@ func TestRequiresTaskAndOutcomeConstruction(t *testing.T) {
 func TestEqualsTextFact(t *testing.T) {
 	spec := declaration("response")
 	const expected = "café\x00ready"
-	spec.Criterion = bench.State{Predicate: &bench.Equals{Path: []string{"status"}, Expected: bench.String(expected)}}
+	spec.Criterion = bench.State{Predicate: &bench.Equals{Path: []string{"status"}, Expected: expected}}
 	task := newTask(t, spec)
 	for _, tc := range []struct {
 		facts []bench.Fact
 		pass  bool
 	}{
-		{[]bench.Fact{{Name: "status", Value: bench.String(expected)}}, true},
-		{[]bench.Fact{{Name: "status", Value: bench.String("ready")}}, false},
+		{[]bench.Fact{{Name: "status", Value: expected}}, true},
+		{[]bench.Fact{{Name: "status", Value: "ready"}}, false},
 		{nil, false},
 	} {
 		scores, err := task.Grade(newOutcome(t, bench.OutcomeSpec{Facts: tc.facts}))
 		checkScores(t, scores, err, tc.pass, true)
 	}
-	spec.Criterion = bench.State{Predicate: bench.Equals{Path: []string{"response"}, Expected: bench.String(expected)}}
-	spec.Reference.Completion = bench.String(expected)
+	spec.Criterion = bench.State{Predicate: bench.Equals{Path: []string{"response"}, Expected: expected}}
+	spec.Reference.Completion = expected
 	scores, err := newTask(t, spec).GradeReference(bench.Unchecked())
 	checkScores(t, scores, err, true, true)
-	if _, err := bench.NewOutcome(bench.OutcomeSpec{Response: bench.String("\xff")}); err == nil {
+	if _, err := bench.NewOutcome(bench.OutcomeSpec{Response: "\xff"}); err == nil {
 		t.Fatal("accepted invalid UTF-8 response")
+	}
+}
+
+func TestRejectsUnsupportedValuesAtConstruction(t *testing.T) {
+	spec := declaration("response")
+	spec.Reference.Completion = 7
+	if _, err := bench.NewTask(spec); err == nil {
+		t.Fatal("accepted integer completion")
+	}
+	spec.Reference.Completion = nil
+	spec.Criterion = bench.State{Predicate: bench.Equals{Path: []string{"response"}, Expected: []string{"ready"}}}
+	if _, err := bench.NewTask(spec); err == nil {
+		t.Fatal("accepted list expectation")
+	}
+	if _, err := bench.NewOutcome(bench.OutcomeSpec{Facts: []bench.Fact{{Name: "status", Value: map[string]string{}}}}); err == nil {
+		t.Fatal("accepted map fact")
 	}
 }
