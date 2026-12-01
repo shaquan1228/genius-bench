@@ -13,8 +13,10 @@ They target Linux x86_64 with glibc 2.28 or later and Apple silicon on macOS
 11 or later. Installing from the source distribution requires Rust and a C
 linker.
 
-Pass a function to `LocalTask` as `check=lambda outcome: outcome.response == "ready"`.
+Pass a function to `Task` as `criterion=lambda outcome: outcome.response == "ready"`.
 It receives a fresh snapshot with Python values for the response and facts.
+Tasks with a callable criterion compare by task identity.
+Use a declarative criterion for a task that you want to export with `to_python()`.
 The check supplies correctness for candidate and reference grading. File scope
 is scored independently. A verifier harness error takes precedence over the
 check, and exceptions raised by the check propagate to the caller.

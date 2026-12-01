@@ -2,13 +2,14 @@
 
 require "genius_bench"
 
-task = GeniusBench::LocalTask.new(
+task = GeniusBench::Task.new(
   id: "response-only",
   fixture: [],
   instruction: GeniusBench::Instruction.new(prompt: "Reply ready without editing files."),
+  criterion: ->(outcome) { outcome.response == "ready" },
   allowed_files: [],
   reference: GeniusBench::Reference.new(edits: [], completion: "ready")
-) { |outcome| outcome.response == "ready" }
+)
 outcome = GeniusBench::Outcome.new(
   changed_files: ["extra.txt"],
   verification: GeniusBench::Verification::Unchecked.new,

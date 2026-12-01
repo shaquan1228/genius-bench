@@ -112,6 +112,13 @@ pub enum Criterion {
 }
 
 impl Criterion {
+    pub(crate) fn verifier(&self) -> Option<&Verifier> {
+        match self {
+            Self::Code { verifier } => Some(verifier),
+            _ => None,
+        }
+    }
+
     pub(crate) fn validate(&self, fixture_paths: &[&str], issues: &mut Vec<Issue>) {
         match self {
             Criterion::Code { verifier } => {

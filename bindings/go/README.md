@@ -1,10 +1,10 @@
 # Go binding
 
 The [shared grading example](genius-bench-kernel/examples/grade_response/main.go) constructs a
-validated task and grades an outcome through cgo. Set `TaskSpec.Check` to a function over the observed outcome.
+validated task and grades an outcome through cgo. Set `TaskSpec.Criterion` to a function over the observed outcome.
 
 ```go
-Check: func(outcome bench.Outcome) bool { return outcome.Response == "ready" },
+Criterion: func(outcome bench.Outcome) bool { return outcome.Response == "ready" },
 ```
 
 The callback also receives changed files, verification status, and facts.

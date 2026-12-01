@@ -1,13 +1,28 @@
 # frozen_string_literal: true
 
-RSpec.describe GeniusBench::LocalTask do
-  let(:task) do
-    described_class.new(
+RSpec.describe GeniusBench::Task, "with a callable criterion" do
+  let(:declaration) do
+    {
       id: "local", fixture: [], instruction: GeniusBench::Instruction.new(prompt: "answer"),
-      allowed_files: [], reference: GeniusBench::Reference.new(edits: [], completion: {"answer" => 42}), &check
-    )
+      allowed_files: [], reference: GeniusBench::Reference.new(edits: [], completion: {"answer" => 42}),
+      criterion: check
+    }
   end
+  let(:task) { described_class.new(**declaration) }
   let(:check) { ->(outcome) { outcome.response.delete("answer") == 42 && outcome.facts.empty? } }
+
+  it "exposes the criterion that grades the task" do
+    expect(task.criterion).to equal(check)
+  end
+
+  it "exposes the public case" do
+    expect(task.project.case_id).to eq("local")
+  end
+
+  it "keeps tasks with process-local criteria distinct as hash keys" do
+    other = described_class.new(**declaration.merge(criterion: ->(_) { false }))
+    expect({task => :first, other => :second}.fetch(task)).to eq(:first)
+  end
 
   describe "#grade" do
     let(:outcome) { build_outcome(response: {"answer" => 42}, changed_files: ["extra"]) }

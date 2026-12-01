@@ -6,7 +6,7 @@ versioned = File.join(__dir__, "genius_bench", RUBY_VERSION[/\d+\.\d+/], "semant
 require_relative File.exist?("#{versioned}.#{RbConfig::CONFIG["DLEXT"]}") ? versioned : "genius_bench/semantic_ruby"
 
 module GeniusBench
-  class LocalTask
+  class Task
     Snapshot = Data.define(:changed_files, :verification, :response, :facts)
     private_constant :Snapshot
 
@@ -22,7 +22,7 @@ module GeniusBench
 
     def evaluate(outcome)
       facts = outcome.facts.map { |name, value| [name, plain(value)] }
-      @check.call(Snapshot.new(outcome.changed_files, outcome.verification, plain(outcome.response), facts))
+      @criterion.call(Snapshot.new(outcome.changed_files, outcome.verification, plain(outcome.response), facts))
     end
 
     def plain(value)

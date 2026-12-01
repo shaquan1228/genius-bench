@@ -528,13 +528,13 @@ fn compiled_identity_is_stable_and_changes_with_each_source_input() {
 fn local_check_grades_candidate_and_reference_and_skips_harness_failures() {
     use std::cell::Cell;
     let calls = Cell::new(0);
-    let task = genius_bench_kernel::LocalTask::new(
+    let task = Task::new(
         "local".into(),
         vec![],
         Instruction {
             prompt: "Reply ready.".into(),
         },
-        |outcome| {
+        |outcome: &Outcome| {
             calls.set(calls.get() + 1);
             outcome.response == "ready"
         },

@@ -343,20 +343,14 @@ module GeniusBench
     def facts: () -> Array[[String, plain]]
   end
 
-  class LocalTask
-    def self.new: (id: String, fixture: Array[SourceFile], instruction: Instruction, allowed_files: Array[String], reference: Reference) { (_CheckOutcome) -> bool } -> LocalTask
-    def project: () -> Case
-    def assess: (outcome: Outcome) -> Assessment
-    def grade: (outcome: Outcome) -> scores
-    def grade_reference: (verification: Verification) -> scores
-  end
+  type task_criterion = Criterion | ^(_CheckOutcome) -> bool
 
   class Task
-    def self.new: (id: String, fixture: Array[SourceFile], instruction: Instruction, criterion: Criterion, allowed_files: Array[String], reference: Reference) -> Task
+    def self.new: (id: String, fixture: Array[SourceFile], instruction: Instruction, criterion: task_criterion, allowed_files: Array[String], reference: Reference) -> Task
     def id: () -> String
     def fixture: () -> Array[SourceFile]
     def instruction: () -> Instruction
-    def criterion: () -> Criterion
+    def criterion: () -> task_criterion
     def allowed_files: () -> Array[String]
     def reference: () -> Reference
     def project: () -> Case

@@ -2,16 +2,16 @@ from kernel import (
     Instruction,
     Outcome,
     Reference,
-    LocalTask,
+    Task,
     Verification,
 )
 
 
-task = LocalTask(
+task = Task(
     id="response-only",
     fixture=[],
     instruction=Instruction(prompt="Reply ready without editing files."),
-    check=lambda outcome: outcome.response == "ready",
+    criterion=lambda outcome: outcome.response == "ready",
     allowed_files=[],
     reference=Reference(edits=[], completion="ready"),
 )

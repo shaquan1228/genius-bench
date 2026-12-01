@@ -1,13 +1,13 @@
-use genius_bench_kernel::{Instruction, LocalTask, Outcome, Reference, Verification};
+use genius_bench_kernel::{Instruction, Outcome, Reference, Task, Verification};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let task = LocalTask::new(
+    let task = Task::new(
         "response-only".into(),
         vec![],
         Instruction {
             prompt: "Reply ready without editing files.".into(),
         },
-        |outcome| outcome.response == "ready",
+        |outcome: &Outcome| outcome.response == "ready",
         vec![],
         Reference {
             edits: vec![],

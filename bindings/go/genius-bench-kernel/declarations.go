@@ -21,7 +21,7 @@ type Reference struct {
 	Completion any
 }
 
-type Criterion interface{ criterion() }
+type Criterion = any
 type Predicate interface{ predicate() }
 
 type State struct{ Predicate Predicate }
@@ -33,7 +33,6 @@ type Equals struct {
 }
 
 func (Equals) predicate()  {}
-func (State) criterion()   {}
 func (Present) predicate() {}
 
 type TaskSpec struct {
@@ -41,7 +40,6 @@ type TaskSpec struct {
 	Fixture      []SourceFile
 	Instruction  Instruction
 	Criterion    Criterion
-	Check        func(Outcome) bool
 	AllowedFiles []string
 	Reference    Reference
 }

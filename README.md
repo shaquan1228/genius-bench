@@ -25,16 +25,16 @@ Go requires cgo and a C toolchain to link the bundled Rust archive.
 ## Supported Languages
 
 The examples ask the candidate to reply with `ready` and leave the files alone.
-Each task takes a function that reads the outcome and returns a boolean.
+Each task takes a criterion. In these examples the criterion is a function that reads the outcome and returns a boolean.
 The candidate replies with `ready` and edits `extra.txt`. The grader reports
 `correctness true` and `scope false`.
 
 | Language and example | Correctness check |
 | --- | --- |
-| [Go](bindings/go/genius-bench-kernel/examples/grade_response/main.go) | `func(outcome bench.Outcome) bool { return outcome.Response == "ready" }` |
-| [Python](bindings/python/examples/grade_response.py) | `lambda outcome: outcome.response == "ready"` |
-| [Ruby](bindings/ruby/examples/grade_response.rb) | `{ \|outcome\| outcome.response == "ready" }` |
-| [Rust](crates/semantic-core/examples/grade_response.rs) | `\|outcome\| outcome.response == "ready"` |
+| [Go](bindings/go/genius-bench-kernel/examples/grade_response/main.go) | `Criterion: func(outcome bench.Outcome) bool { return outcome.Response == "ready" }` |
+| [Python](bindings/python/examples/grade_response.py) | `criterion=lambda outcome: outcome.response == "ready"` |
+| [Ruby](bindings/ruby/examples/grade_response.rb) | `criterion: ->(outcome) { outcome.response == "ready" }` |
+| [Rust](crates/semantic-core/examples/grade_response.rs) | `\|outcome: &Outcome\| outcome.response == "ready"` |
 
 Callbacks run in the language that defines them. For a portable declaration,
 Rust, Python, and Ruby support state predicates, answer rubrics, and code

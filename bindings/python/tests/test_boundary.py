@@ -939,14 +939,32 @@ def test_local_check_receives_native_values_and_preserves_scope():
         answer = outcome.response.pop("answer")
         return answer == 42 and not outcome.facts
 
-    task = k.LocalTask(
+    task = k.Task(
         id="local",
         fixture=[],
         instruction=k.Instruction(prompt="answer"),
-        check=check,
+        criterion=check,
         allowed_files=[],
         reference=k.Reference(edits=[], completion={"answer": 42}),
     )
+    assert type(task) is k.Task
+    assert task.criterion is check
+    assert task.checks() is None
+    assert task.id == "local"
+    assert task.fixture == task.allowed_files == ()
+    assert task.instruction.prompt == "answer"
+    assert task.reference.completion.to_python() == {"answer": 42}
+    rebuilt = k.Task(
+        id=task.id,
+        fixture=task.fixture,
+        instruction=task.instruction,
+        criterion=task.criterion,
+        allowed_files=task.allowed_files,
+        reference=task.reference,
+    )
+    assert len({task, task, rebuilt}) == 2
+    with pytest.raises(TypeError, match="cannot be serialized"):
+        task.to_python()
     observed = k.Outcome(
         changed_files=["extra"],
         verification=k.Verification.Unchecked(),
@@ -967,11 +985,11 @@ def test_local_check_propagates_exceptions_and_requires_bool():
         raise RuntimeError("callback failed")
 
     def grading(check, verification):
-        task = k.LocalTask(
+        task = k.Task(
             id="local",
             fixture=[],
             instruction=k.Instruction(prompt="check"),
-            check=check,
+            criterion=check,
             allowed_files=[],
             reference=k.Reference(edits=[], completion=None),
         )

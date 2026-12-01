@@ -188,10 +188,9 @@ func TestRejectsUnsupportedValuesAtConstruction(t *testing.T) {
 
 func TestLocalCheckReceivesOutcome(t *testing.T) {
 	spec := declaration("unused")
-	spec.Criterion = nil
 	spec.Reference.Completion = "ready"
 	calls := 0
-	spec.Check = func(outcome bench.Outcome) bool {
+	spec.Criterion = func(outcome bench.Outcome) bool {
 		calls++
 		if len(outcome.ChangedFiles) != 0 {
 			if outcome.Facts[0].Value != true || outcome.Verification != bench.Passed() {
@@ -221,15 +220,12 @@ func TestLocalCheckReceivesOutcome(t *testing.T) {
 	}
 }
 
-func TestTaskRequiresOneCorrectnessCheck(t *testing.T) {
-	spec := declaration("response")
-	spec.Check = func(bench.Outcome) bool { return false }
-	if _, err := bench.NewTask(spec); err == nil {
-		t.Fatal("accepted both Check and Criterion")
-	}
-	spec.Check = nil
-	spec.Criterion = nil
-	if _, err := bench.NewTask(spec); err == nil {
-		t.Fatal("accepted missing check")
+func TestTaskRejectsUnsupportedCriteria(t *testing.T) {
+	for _, criterion := range []any{nil, (func(bench.Outcome) bool)(nil), true, func() bool { return true }} {
+		spec := declaration("response")
+		spec.Criterion = criterion
+		if _, err := bench.NewTask(spec); err == nil {
+			t.Fatalf("accepted invalid criterion %T", criterion)
+		}
 	}
 }

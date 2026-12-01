@@ -1,6 +1,6 @@
 use genius_bench_kernel::{
-    Criterion, File, GradingFailure, Instruction, Outcome, Predicate, Reference, Scores, Task,
-    ValidationFailure, Value, Verification,
+    Criterion, File, GradingFailure, Instruction, Outcome, Predicate, Reference, Scores,
+    Task as CoreTask, ValidationFailure, Value, Verification,
 };
 use std::{
     mem::size_of,
@@ -116,13 +116,10 @@ struct InputTask {
     predicate: u8,
 }
 
-enum NativeTask {
-    Portable(Task),
-    Local(Task<()>),
-}
+type Task = CoreTask<Option<Criterion>>;
 
 impl InputTask {
-    fn task(&self) -> Result<NativeTask, Reply> {
+    fn task(&self) -> Result<Task, Reply> {
         let id = self.id.string()?;
         let fixture = self.fixture.files()?;
         let instruction = Instruction {
@@ -133,30 +130,23 @@ impl InputTask {
             edits: self.edits.files()?,
             completion: self.completion.value()?,
         };
-        if self.predicate == 2 {
-            return Task::local_declaration(id, fixture, instruction, allowed, reference)
-                .map(NativeTask::Local)
-                .map_err(Reply::Validation);
-        }
-        let path = self.predicate_path.strings()?;
-        let predicate = match self.predicate {
-            0 => Predicate::Present { path },
-            1 => Predicate::Equals {
-                path,
-                expected: self.expected.value()?,
-            },
+        let criterion = match self.predicate {
+            0 => Some(Criterion::State {
+                predicate: Predicate::Present {
+                    path: self.predicate_path.strings()?,
+                },
+            }),
+            1 => Some(Criterion::State {
+                predicate: Predicate::Equals {
+                    path: self.predicate_path.strings()?,
+                    expected: self.expected.value()?,
+                },
+            }),
+            2 => None,
             _ => return Err(Reply::Invalid("Invalid predicate tag")),
         };
-        Task::new(
-            id,
-            fixture,
-            instruction,
-            Criterion::State { predicate },
-            allowed,
-            reference,
-        )
-        .map(NativeTask::Portable)
-        .map_err(Reply::Validation)
+        Task::from_host(id, fixture, instruction, criterion, allowed, reference)
+            .map_err(Reply::Validation)
     }
 }
 
@@ -233,7 +223,7 @@ fn boundary(call: impl FnOnce() -> Result<Option<Scores>, Reply> + UnwindSafe) -
 #[unsafe(no_mangle)]
 unsafe extern "C" fn genius_bench_go_new_task(
     input: *const InputTask,
-    target: *mut *mut NativeTask,
+    target: *mut *mut Task,
 ) -> *mut Reply {
     boundary(|| {
         let target = unsafe { target.as_mut() }.ok_or(Reply::Invalid("Missing task output"))?;
@@ -245,7 +235,7 @@ unsafe extern "C" fn genius_bench_go_new_task(
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn genius_bench_go_free_task(task: *mut NativeTask) {
+unsafe extern "C" fn genius_bench_go_free_task(task: *mut Task) {
     if !task.is_null() {
         drop(unsafe { Box::from_raw(task) });
     }
@@ -253,7 +243,7 @@ unsafe extern "C" fn genius_bench_go_free_task(task: *mut NativeTask) {
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn genius_bench_go_grade(
-    task: *const NativeTask,
+    task: *const Task,
     input: *const InputOutcome,
     correct: u8,
 ) -> *mut Reply {
@@ -261,14 +251,9 @@ unsafe extern "C" fn genius_bench_go_grade(
         let task = unsafe { task.as_ref() }.ok_or(Reply::Invalid("Missing task"))?;
         let input = unsafe { input.as_ref() }.ok_or(Reply::Invalid("Missing outcome"))?;
         let outcome = input.outcome()?;
-        match task {
-            NativeTask::Portable(task) => task.grade(&outcome),
-            NativeTask::Local(task) => task
-                .assess_checked(&outcome, correct != 0)
-                .map(|assessment| assessment.scores()),
-        }
-        .map(Some)
-        .map_err(Reply::Grading)
+        task.assess_with_result(&outcome, correct != 0)
+            .map(|assessment| Some(assessment.scores()))
+            .map_err(Reply::Grading)
     })
 }
 

@@ -79,18 +79,19 @@ func variant[T any](value any) (T, bool) {
 }
 
 func NewTask(spec TaskSpec) (*Task, error) {
-	if (spec.Check == nil) == (spec.Criterion == nil) {
-		return nil, errors.New("supply exactly one of Check and Criterion")
+	check, callable := spec.Criterion.(func(Outcome) bool)
+	if callable && check == nil {
+		return nil, errors.New("nil criterion function")
 	}
 	var input nativeInput
 	defer input.Unpin()
 	var path []string
 	var expected any
 	kind := C.uint8_t(C.GB_CALLBACK)
-	if spec.Criterion != nil {
+	if !callable {
 		state, ok := variant[State](spec.Criterion)
 		if !ok {
-			return nil, errors.New("expected a State criterion")
+			return nil, errors.New("expected a State criterion or func(Outcome) bool")
 		}
 		if present, ok := variant[Present](state.Predicate); ok {
 			kind, path = C.GB_PRESENT, present.Path
@@ -130,7 +131,7 @@ func NewTask(spec TaskSpec) (*Task, error) {
 	for i, edit := range spec.Reference.Edits {
 		paths[i] = edit.Path
 	}
-	return &Task{owner: owner, check: spec.Check, reference: OutcomeSpec{ChangedFiles: paths, Response: spec.Reference.Completion}}, nil
+	return &Task{owner: owner, check: check, reference: OutcomeSpec{ChangedFiles: paths, Response: spec.Reference.Completion}}, nil
 }
 
 func (task *Task) Grade(outcome Outcome) ([]Score, error) {
