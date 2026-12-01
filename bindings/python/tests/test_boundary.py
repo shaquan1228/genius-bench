@@ -931,3 +931,55 @@ def test_representable_reports_conversion_limits_without_raising():
 
     with pytest.raises(RuntimeError, match="callback failed"):
         k.Value.representable(value=Failing())
+
+
+def test_local_check_receives_native_values_and_preserves_scope():
+    def check(outcome):
+        assert outcome.verification.status == "unchecked"
+        answer = outcome.response.pop("answer")
+        return answer == 42 and not outcome.facts
+
+    task = k.LocalTask(
+        id="local",
+        fixture=[],
+        instruction=k.Instruction(prompt="answer"),
+        check=check,
+        allowed_files=[],
+        reference=k.Reference(edits=[], completion={"answer": 42}),
+    )
+    observed = k.Outcome(
+        changed_files=["extra"],
+        verification=k.Verification.Unchecked(),
+        response={"answer": "wrong"},
+        facts=[],
+    )
+    assert task.project().case_id == "local"
+    assert task.grade(outcome=observed) == (("correctness", False), ("scope", False))
+    assert observed.response.to_python() == {"answer": "wrong"}
+    assert task.grade_reference(verification=k.Verification.Unchecked()) == (
+        ("correctness", True),
+        ("scope", True),
+    )
+
+
+def test_local_check_propagates_exceptions_and_requires_bool():
+    def fail(_):
+        raise RuntimeError("callback failed")
+
+    def grading(check, verification):
+        task = k.LocalTask(
+            id="local",
+            fixture=[],
+            instruction=k.Instruction(prompt="check"),
+            check=check,
+            allowed_files=[],
+            reference=k.Reference(edits=[], completion=None),
+        )
+        return task.grade_reference(verification=verification)
+
+    with pytest.raises(k.GradingError, match="worker"):
+        grading(fail, k.Verification.HarnessError(detail="worker"))
+    with pytest.raises(RuntimeError, match="callback failed"):
+        grading(fail, k.Verification.Unchecked())
+    with pytest.raises(TypeError, match="bool"):
+        grading(lambda _: 1, k.Verification.Unchecked())

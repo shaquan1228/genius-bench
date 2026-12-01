@@ -1,7 +1,8 @@
 from dataclasses import fields, is_dataclass
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
 from ._native import (
+    _LocalDeclaration,
     Assessment,
     Case,
     Criterion,
@@ -38,6 +39,8 @@ __all__ = [
     "Instruction",
     "Issue",
     "KernelValue",
+    "CheckOutcome",
+    "LocalTask",
     "NESTING_LIMIT",
     "Outcome",
     "PlainValue",
@@ -95,6 +98,51 @@ VerificationVariant = (
 )
 AssessmentVariant = Assessment.Check | Assessment.All
 CriterionVariant = Criterion.Code | Criterion.Answer | Criterion.State
+
+
+class CheckOutcome(NamedTuple):
+    changed_files: tuple[str, ...]
+    verification: VerificationVariant
+    response: PlainValue
+    facts: tuple[tuple[str, PlainValue], ...]
+
+
+class LocalTask:
+    __slots__ = ("_declaration", "_check")
+
+    def __init__(self, *, id, fixture, instruction, check, allowed_files, reference):
+        if not callable(check):
+            raise TypeError("check must be callable")
+        self._declaration = _LocalDeclaration(
+            id=id,
+            fixture=fixture,
+            instruction=instruction,
+            allowed_files=allowed_files,
+            reference=reference,
+        )
+        self._check = check
+
+    def project(self):
+        return self._declaration.project()
+
+    def _evaluate(self, outcome):
+        return self._check(
+            CheckOutcome(
+                outcome.changed_files,
+                outcome.verification,
+                outcome.response.to_python(),
+                tuple((name, value.to_python()) for name, value in outcome.facts),
+            )
+        )
+
+    def assess(self, *, outcome):
+        return self._declaration.assess(outcome, self._evaluate)
+
+    def grade(self, *, outcome):
+        return self.assess(outcome=outcome).scores()
+
+    def grade_reference(self, *, verification):
+        return self.grade(outcome=self._declaration.reference_outcome(verification))
 
 
 class KernelValue(Protocol):

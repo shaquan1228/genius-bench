@@ -2,18 +2,17 @@
 
 require "genius_bench"
 
-task = GeniusBench::Task.new(
+task = GeniusBench::LocalTask.new(
   id: "response-only",
   fixture: [],
-  instruction: GeniusBench::Instruction.new(prompt: "Respond without editing files."),
-  criterion: GeniusBench::Criterion::State.new(predicate: GeniusBench::Predicate::Present.new(path: ["response"])),
+  instruction: GeniusBench::Instruction.new(prompt: "Reply ready without editing files."),
   allowed_files: [],
-  reference: GeniusBench::Reference.new(edits: [], completion: true)
-)
+  reference: GeniusBench::Reference.new(edits: [], completion: "ready")
+) { |outcome| outcome.response == "ready" }
 outcome = GeniusBench::Outcome.new(
   changed_files: ["extra.txt"],
   verification: GeniusBench::Verification::Unchecked.new,
-  response: true,
+  response: "ready",
   facts: []
 )
 task.grade(outcome: outcome).each do |name, passed|

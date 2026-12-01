@@ -1,5 +1,5 @@
-from collections.abc import Sequence
-from typing import Final, Literal, Protocol, Self, TypeAlias, final
+from collections.abc import Callable, Sequence
+from typing import Final, Literal, NamedTuple, Protocol, Self, TypeAlias, final
 
 from typing_extensions import disjoint_base
 
@@ -14,6 +14,8 @@ __all__ = [
     "Instruction",
     "Issue",
     "KernelValue",
+    "CheckOutcome",
+    "LocalTask",
     "NESTING_LIMIT",
     "Outcome",
     "PlainValue",
@@ -472,6 +474,30 @@ class Task:
         self, *, verification: Verification
     ) -> tuple[tuple[str, bool], ...]: ...
     def to_python(self) -> dict[str, PlainValue]: ...
+
+class CheckOutcome(NamedTuple):
+    changed_files: tuple[str, ...]
+    verification: VerificationVariant
+    response: PlainValue
+    facts: tuple[tuple[str, PlainValue], ...]
+
+class LocalTask:
+    def __init__(
+        self,
+        *,
+        id: str,
+        fixture: Sequence[SourceFile],
+        instruction: Instruction,
+        check: Callable[[CheckOutcome], bool],
+        allowed_files: Sequence[str],
+        reference: Reference,
+    ) -> None: ...
+    def project(self) -> Case: ...
+    def assess(self, *, outcome: Outcome) -> AssessmentVariant: ...
+    def grade(self, *, outcome: Outcome) -> tuple[tuple[str, bool], ...]: ...
+    def grade_reference(
+        self, *, verification: Verification
+    ) -> tuple[tuple[str, bool], ...]: ...
 
 REQUIRED_SCORES: Final[tuple[str, str]]
 NESTING_LIMIT: Final[int]

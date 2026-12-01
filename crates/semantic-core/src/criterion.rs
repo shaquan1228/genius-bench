@@ -112,6 +112,38 @@ pub enum Criterion {
 }
 
 impl Criterion {
+    pub(crate) fn validate(&self, fixture_paths: &[&str], issues: &mut Vec<Issue>) {
+        match self {
+            Criterion::Code { verifier } => {
+                if verifier.inputs.is_empty() {
+                    issues.push(Issue::new(
+                        "verifier.inputs",
+                        "Verifier inputs cannot be empty",
+                    ));
+                }
+                let missing_fixture_input = verifier
+                    .inputs
+                    .iter()
+                    .any(|input| !fixture_paths.contains(&input.as_str()));
+                if missing_fixture_input {
+                    issues.push(Issue::new(
+                        "verifier.inputs",
+                        "Criteria read files missing from the fixture",
+                    ));
+                }
+                let artifacts_overlap_fixture = verifier
+                    .artifact_paths()
+                    .any(|path| fixture_paths.contains(&path));
+                if artifacts_overlap_fixture {
+                    issues.push(Issue::new("verifier", "Verifier artifacts overlap fixture"));
+                }
+                verifier.validate_configuration(issues);
+            }
+            Criterion::Answer { rubric } => rubric.validate(issues),
+            Criterion::State { .. } => {}
+        }
+    }
+
     pub fn condition(&self) -> Predicate {
         match self {
             Self::Code { .. } => Predicate::Equals {

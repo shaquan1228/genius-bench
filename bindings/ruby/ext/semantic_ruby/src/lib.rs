@@ -1365,6 +1365,76 @@ fn task_grade_reference(ruby: &Ruby, this: &Task, args: &[RValue]) -> Result<RAr
     )
 }
 
+#[magnus::wrap(class = "GeniusBench::LocalTask", free_immediately, size)]
+struct LocalTask(core::Task<()>);
+
+fn local_task_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<LocalTask>, Error> {
+    let (id, fixture, instruction, allowed_files, reference): (
+        RValue,
+        RValue,
+        Obj<Instruction>,
+        RValue,
+        Obj<Reference>,
+    ) = required(
+        args,
+        &["id", "fixture", "instruction", "allowed_files", "reference"],
+    )?;
+    if !ruby.block_given() {
+        return Err(argument_error(
+            ruby,
+            "LocalTask requires a check block".into(),
+        ));
+    }
+    let declaration = core::Task::local_declaration(
+        text(ruby, id)?,
+        objects::<SourceFile>(ruby, fixture)?
+            .into_iter()
+            .map(|file| file.0)
+            .collect(),
+        instruction.0.clone(),
+        texts(ruby, allowed_files)?,
+        reference.0.clone(),
+    )
+    .map_err(|failure| validation_error(ruby, failure))?;
+    let task = ruby.obj_wrap(LocalTask(declaration));
+    task.ivar_set("@check", ruby.block_proc()?)?;
+    task.freeze();
+    Ok(task)
+}
+
+fn local_task_project(ruby: &Ruby, this: &LocalTask) -> Obj<Case> {
+    frozen(ruby, Case(this.0.project()))
+}
+
+fn local_task_reference(
+    ruby: &Ruby,
+    this: &LocalTask,
+    verification: Obj<Verification>,
+) -> Result<Obj<Outcome>, Error> {
+    check_value_depth(ruby, &this.0.reference().completion, 1)?;
+    Ok(frozen(
+        ruby,
+        Outcome(this.0.reference_outcome(verification.0.clone())),
+    ))
+}
+
+fn local_task_assess(
+    ruby: &Ruby,
+    this: Obj<LocalTask>,
+    args: &[RValue],
+) -> Result<Obj<Assessment>, Error> {
+    let outcome = outcome_argument(args)?;
+    outcome
+        .0
+        .ensure_gradable()
+        .map_err(|failure| grading_error(ruby, failure))?;
+    let decision = boolean(ruby, this.funcall("evaluate", (outcome,))?)?;
+    this.0
+        .assess_checked(&outcome.0, decision)
+        .map(|assessment| frozen(ruby, Assessment(assessment)))
+        .map_err(|failure| grading_error(ruby, failure))
+}
+
 fn version(ruby: &Ruby) -> RString {
     string(ruby, core::version())
 }
@@ -1497,6 +1567,13 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     task.define_method("assess", method!(task_assess, -1))?;
     task.define_method("grade", method!(task_grade, -1))?;
     task.define_method("grade_reference", method!(task_grade_reference, -1))?;
+
+    let local = module.define_class("LocalTask", object)?;
+    local.undef_default_alloc_func();
+    local.define_singleton_method("new", function!(local_task_new, -1))?;
+    local.define_method("project", method!(local_task_project, 0))?;
+    local.define_method("assess", method!(local_task_assess, -1))?;
+    local.define_private_method("reference_outcome", method!(local_task_reference, 1))?;
 
     module.const_set("NESTING_LIMIT", core::NESTING_LIMIT)?;
     module.const_set(

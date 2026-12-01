@@ -14,6 +14,12 @@ The platform gems cover CRuby 3.2 through 3.4 on Linux x86_64 with glibc
 set `force_ruby_platform: true` on the Gemfile entry and run `bundle install`.
 The source gem requires Rust, a C compiler, and libclang.
 
+Give `GeniusBench::LocalTask.new` a block such as `{ |outcome| outcome.response == "ready" }`.
+It receives a fresh snapshot with Ruby values for the response and facts.
+The check supplies correctness for candidate and reference grading. File scope
+is scored independently. A verifier harness error takes precedence over the
+check, and exceptions raised by the check propagate to the caller.
+
 ## Grading a structured answer
 
 For “What is six times seven?”, use this criterion with

@@ -116,32 +116,46 @@ struct InputTask {
     predicate: u8,
 }
 
+enum NativeTask {
+    Portable(Task),
+    Local(Task<()>),
+}
+
 impl InputTask {
-    fn task(&self) -> Result<Task, Reply> {
+    fn task(&self) -> Result<NativeTask, Reply> {
+        let id = self.id.string()?;
+        let fixture = self.fixture.files()?;
+        let instruction = Instruction {
+            prompt: self.prompt.string()?,
+        };
+        let allowed = self.allowed_files.strings()?;
+        let reference = Reference {
+            edits: self.edits.files()?,
+            completion: self.completion.value()?,
+        };
+        if self.predicate == 2 {
+            return Task::local_declaration(id, fixture, instruction, allowed, reference)
+                .map(NativeTask::Local)
+                .map_err(Reply::Validation);
+        }
+        let path = self.predicate_path.strings()?;
+        let predicate = match self.predicate {
+            0 => Predicate::Present { path },
+            1 => Predicate::Equals {
+                path,
+                expected: self.expected.value()?,
+            },
+            _ => return Err(Reply::Invalid("Invalid predicate tag")),
+        };
         Task::new(
-            self.id.string()?,
-            self.fixture.files()?,
-            Instruction {
-                prompt: self.prompt.string()?,
-            },
-            Criterion::State {
-                predicate: match self.predicate {
-                    0 => Predicate::Present {
-                        path: self.predicate_path.strings()?,
-                    },
-                    1 => Predicate::Equals {
-                        path: self.predicate_path.strings()?,
-                        expected: self.expected.value()?,
-                    },
-                    _ => return Err(Reply::Invalid("Invalid predicate tag")),
-                },
-            },
-            self.allowed_files.strings()?,
-            Reference {
-                edits: self.edits.files()?,
-                completion: self.completion.value()?,
-            },
+            id,
+            fixture,
+            instruction,
+            Criterion::State { predicate },
+            allowed,
+            reference,
         )
+        .map(NativeTask::Portable)
         .map_err(Reply::Validation)
     }
 }
@@ -219,7 +233,7 @@ fn boundary(call: impl FnOnce() -> Result<Option<Scores>, Reply> + UnwindSafe) -
 #[unsafe(no_mangle)]
 unsafe extern "C" fn genius_bench_go_new_task(
     input: *const InputTask,
-    target: *mut *mut Task,
+    target: *mut *mut NativeTask,
 ) -> *mut Reply {
     boundary(|| {
         let target = unsafe { target.as_mut() }.ok_or(Reply::Invalid("Missing task output"))?;
@@ -231,7 +245,7 @@ unsafe extern "C" fn genius_bench_go_new_task(
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn genius_bench_go_free_task(task: *mut Task) {
+unsafe extern "C" fn genius_bench_go_free_task(task: *mut NativeTask) {
     if !task.is_null() {
         drop(unsafe { Box::from_raw(task) });
     }
@@ -239,37 +253,22 @@ unsafe extern "C" fn genius_bench_go_free_task(task: *mut Task) {
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn genius_bench_go_grade(
-    task: *const Task,
+    task: *const NativeTask,
     input: *const InputOutcome,
+    correct: u8,
 ) -> *mut Reply {
     boundary(|| {
         let task = unsafe { task.as_ref() }.ok_or(Reply::Invalid("Missing task"))?;
         let input = unsafe { input.as_ref() }.ok_or(Reply::Invalid("Missing outcome"))?;
-        task.grade(&input.outcome()?)
-            .map(Some)
-            .map_err(Reply::Grading)
-    })
-}
-
-#[unsafe(no_mangle)]
-unsafe extern "C" fn genius_bench_go_grade_reference(
-    task: *const Task,
-    verification: InputVerification,
-) -> *mut Reply {
-    boundary(|| {
-        let task = unsafe { task.as_ref() }.ok_or(Reply::Invalid("Missing task"))?;
-        let reference = task.reference();
-        let outcome = Outcome {
-            changed_files: reference
-                .edits
-                .iter()
-                .map(|file| file.path.clone())
-                .collect(),
-            verification: verification.verification()?,
-            response: reference.completion.clone(),
-            facts: Vec::new(),
-        };
-        task.grade(&outcome).map(Some).map_err(Reply::Grading)
+        let outcome = input.outcome()?;
+        match task {
+            NativeTask::Portable(task) => task.grade(&outcome),
+            NativeTask::Local(task) => task
+                .assess_checked(&outcome, correct != 0)
+                .map(|assessment| assessment.scores()),
+        }
+        .map(Some)
+        .map_err(Reply::Grading)
     })
 }
 

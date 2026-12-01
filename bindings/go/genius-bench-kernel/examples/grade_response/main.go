@@ -11,7 +11,7 @@ func main() {
 	task, err := bench.NewTask(bench.TaskSpec{
 		ID:          "response-only",
 		Instruction: bench.Instruction{Prompt: "Reply ready without editing files."},
-		Criterion:   bench.State{Predicate: bench.Equals{Path: []string{"response"}, Expected: "ready"}},
+		Check:       func(outcome bench.Outcome) bool { return outcome.Response == "ready" },
 		Reference:   bench.Reference{Completion: "ready"},
 	})
 	if err != nil {

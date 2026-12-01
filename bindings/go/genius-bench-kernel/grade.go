@@ -54,7 +54,11 @@ func HarnessError(detail string) Verification {
 	return Verification{tag: C.GB_HARNESS_ERROR, detail: detail}
 }
 
-type Task struct{ owner *nativeTask }
+type Task struct {
+	owner     *nativeTask
+	check     func(Outcome) bool
+	reference OutcomeSpec
+}
 type nativeTask struct{ pointer unsafe.Pointer }
 
 func (task *nativeTask) ptr() *C.gb_task { return (*C.gb_task)(task.pointer) }
@@ -75,21 +79,26 @@ func variant[T any](value any) (T, bool) {
 }
 
 func NewTask(spec TaskSpec) (*Task, error) {
-	state, ok := variant[State](spec.Criterion)
-	if !ok {
-		return nil, errors.New("expected a State criterion")
+	if (spec.Check == nil) == (spec.Criterion == nil) {
+		return nil, errors.New("supply exactly one of Check and Criterion")
 	}
 	var input nativeInput
 	defer input.Unpin()
 	var path []string
 	var expected any
-	var kind C.uint8_t
-	if present, ok := variant[Present](state.Predicate); ok {
-		kind, path = C.GB_PRESENT, present.Path
-	} else if equals, ok := variant[Equals](state.Predicate); ok {
-		kind, path, expected = C.GB_EQUALS, equals.Path, equals.Expected
-	} else {
-		return nil, errors.New("expected a Present or Equals predicate")
+	kind := C.uint8_t(C.GB_CALLBACK)
+	if spec.Criterion != nil {
+		state, ok := variant[State](spec.Criterion)
+		if !ok {
+			return nil, errors.New("expected a State criterion")
+		}
+		if present, ok := variant[Present](state.Predicate); ok {
+			kind, path = C.GB_PRESENT, present.Path
+		} else if equals, ok := variant[Equals](state.Predicate); ok {
+			kind, path, expected = C.GB_EQUALS, equals.Path, equals.Expected
+		} else {
+			return nil, errors.New("expected a Present or Equals predicate")
+		}
 	}
 	expectation, err := scalarFrom(expected)
 	if err != nil {
@@ -117,16 +126,27 @@ func NewTask(spec TaskSpec) (*Task, error) {
 	}
 	owner := &nativeTask{unsafe.Pointer(pointer)}
 	runtime.SetFinalizer(owner, (*nativeTask).free)
-	return &Task{owner}, nil
+	paths := make([]string, len(spec.Reference.Edits))
+	for i, edit := range spec.Reference.Edits {
+		paths[i] = edit.Path
+	}
+	return &Task{owner: owner, check: spec.Check, reference: OutcomeSpec{ChangedFiles: paths, Response: spec.Reference.Completion}}, nil
 }
 
 func (task *Task) Grade(outcome Outcome) ([]Score, error) {
 	if task == nil || task.owner == nil {
 		return nil, errors.New("uninitialized task")
 	}
-	spec := outcome.spec
-	if spec == nil {
+	if !outcome.initialized {
 		return nil, errors.New("uninitialized outcome")
+	}
+	spec, err := outcome.observation()
+	if err != nil {
+		return nil, err
+	}
+	var correct C.uint8_t
+	if task.check != nil && spec.verification.tag != C.GB_HARNESS_ERROR && task.check(outcome.snapshot()) {
+		correct = 1
 	}
 	var input nativeInput
 	defer input.Unpin()
@@ -136,7 +156,7 @@ func (task *Task) Grade(outcome Outcome) ([]Score, error) {
 		response:      input.value(spec.response),
 		facts:         input.facts(spec.facts),
 	}
-	result := C.genius_bench_go_grade(task.owner.ptr(), &observation)
+	result := C.genius_bench_go_grade(task.owner.ptr(), &observation, correct)
 	runtime.KeepAlive(task.owner)
 	return readResult(result)
 }
@@ -145,11 +165,9 @@ func (task *Task) GradeReference(verification Verification) ([]Score, error) {
 	if task == nil || task.owner == nil {
 		return nil, errors.New("uninitialized task")
 	}
-	var input nativeInput
-	defer input.Unpin()
-	result := C.genius_bench_go_grade_reference(task.owner.ptr(), input.verification(verification))
-	runtime.KeepAlive(task.owner)
-	return readResult(result)
+	spec := task.reference
+	spec.Verification = verification
+	return task.Grade(Outcome{OutcomeSpec: spec, initialized: true})
 }
 
 type nativeInput struct{ runtime.Pinner }

@@ -3,9 +3,10 @@
 ## 0.1.0
 
 The [Python grading example](bindings/python/examples/grade_response.py)
-asks for a response without file edits. The candidate answers and edits
+uses a callback to check the response with ordinary equality. The candidate answers and edits
 `extra.txt`, so the grader reports `correctness true` and `scope false`.
 
+- Go, Python, Ruby, and Rust tasks can grade correctness with a local function over the outcome. File scope and score order are shared across languages.
 - Rust crate `genius-bench-kernel`: values, predicates, validated tasks, public case projections,
   grading, structured failures, and compiled source identity.
 - Python package `genius-bench-kernel`: typed native bindings, wheels for

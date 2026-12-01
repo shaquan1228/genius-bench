@@ -1356,6 +1356,63 @@ impl Task {
     }
 }
 
+#[pyclass(module = "kernel._native", frozen, skip_from_py_object)]
+struct _LocalDeclaration(core::Task<()>);
+
+#[pymethods]
+impl _LocalDeclaration {
+    #[new]
+    #[pyo3(signature = (*, id, fixture, instruction, allowed_files, reference))]
+    fn new(
+        py: Python<'_>,
+        id: String,
+        fixture: Vec<SourceFile>,
+        instruction: Instruction,
+        allowed_files: Vec<String>,
+        reference: Reference,
+    ) -> PyResult<Self> {
+        core::Task::local_declaration(
+            id,
+            fixture.into_iter().map(|file| file.0).collect(),
+            instruction.0,
+            allowed_files,
+            reference.0,
+        )
+        .map(Self)
+        .map_err(|failure| validation_error(py, failure))
+    }
+
+    fn project(&self) -> Case {
+        Case(self.0.project())
+    }
+
+    fn reference_outcome(&self, verification: Verification) -> PyResult<Outcome> {
+        check_value_depth(&self.0.reference().completion, 1)?;
+        Ok(Outcome(self.0.reference_outcome(verification.into())))
+    }
+
+    fn assess(
+        &self,
+        py: Python<'_>,
+        outcome: &Bound<'_, Outcome>,
+        evaluate: &Bound<'_, PyAny>,
+    ) -> PyResult<Assessment> {
+        outcome
+            .borrow()
+            .0
+            .ensure_gradable()
+            .map_err(|error| grading_error(py, error))?;
+        let decision = evaluate.call1((outcome,))?;
+        if !decision.is_instance_of::<PyBool>() {
+            return Err(PyTypeError::new_err("check must return bool"));
+        }
+        self.0
+            .assess_checked(&outcome.borrow().0, decision.extract()?)
+            .map(Assessment::from)
+            .map_err(|error| grading_error(py, error))
+    }
+}
+
 #[pyfunction]
 fn version() -> &'static str {
     core::version()
@@ -1384,6 +1441,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Case>()?;
     module.add_class::<Issue>()?;
     module.add_class::<Task>()?;
+    module.add_class::<_LocalDeclaration>()?;
     module.add("ValidationError", module.py().get_type::<ValidationError>())?;
     module.add("GradingError", module.py().get_type::<GradingError>())?;
     module.add(

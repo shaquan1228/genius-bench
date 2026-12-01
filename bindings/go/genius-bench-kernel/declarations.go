@@ -41,6 +41,7 @@ type TaskSpec struct {
 	Fixture      []SourceFile
 	Instruction  Instruction
 	Criterion    Criterion
+	Check        func(Outcome) bool
 	AllowedFiles []string
 	Reference    Reference
 }
@@ -69,33 +70,49 @@ type observation struct {
 	facts        []outcomeFact
 }
 
-type Outcome struct{ spec *observation }
+type Outcome struct {
+	OutcomeSpec
+	initialized bool
+}
+
+func (spec OutcomeSpec) snapshot() Outcome {
+	spec.ChangedFiles = slices.Clone(spec.ChangedFiles)
+	spec.Facts = slices.Clone(spec.Facts)
+	return Outcome{OutcomeSpec: spec, initialized: true}
+}
 
 func NewOutcome(spec OutcomeSpec) (Outcome, error) {
+	if _, err := spec.observation(); err != nil {
+		return Outcome{}, err
+	}
+	return spec.snapshot(), nil
+}
+
+func (spec OutcomeSpec) observation() (observation, error) {
 	response, err := scalarFrom(spec.Response)
 	if err != nil {
-		return Outcome{}, fmt.Errorf("response: %w", err)
+		return observation{}, fmt.Errorf("response: %w", err)
 	}
 	for _, path := range spec.ChangedFiles {
 		if !utf8.ValidString(path) {
-			return Outcome{}, errors.New("changed file path contains invalid UTF-8")
+			return observation{}, errors.New("changed file path contains invalid UTF-8")
 		}
 	}
 	facts := make([]outcomeFact, len(spec.Facts))
 	for i, fact := range spec.Facts {
 		value, err := scalarFrom(fact.Value)
 		if err != nil {
-			return Outcome{}, fmt.Errorf("fact %q: %w", fact.Name, err)
+			return observation{}, fmt.Errorf("fact %q: %w", fact.Name, err)
 		}
 		facts[i] = outcomeFact{name: fact.Name, value: value}
 		if !utf8.ValidString(fact.Name) {
-			return Outcome{}, errors.New("fact name contains invalid UTF-8")
+			return observation{}, errors.New("fact name contains invalid UTF-8")
 		}
 	}
 	if !utf8.ValidString(spec.Verification.detail) {
-		return Outcome{}, errors.New("verification detail contains invalid UTF-8")
+		return observation{}, errors.New("verification detail contains invalid UTF-8")
 	}
-	return Outcome{&observation{changedFiles: slices.Clone(spec.ChangedFiles), verification: spec.Verification, response: response, facts: facts}}, nil
+	return observation{changedFiles: slices.Clone(spec.ChangedFiles), verification: spec.Verification, response: response, facts: facts}, nil
 }
 
 type Score struct {

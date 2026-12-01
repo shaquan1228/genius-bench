@@ -1,29 +1,23 @@
-use genius_bench_kernel::{
-    Criterion, Instruction, Outcome, Predicate, Reference, Task, Value, Verification,
-};
+use genius_bench_kernel::{Instruction, LocalTask, Outcome, Reference, Verification};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let task = Task::new(
+    let task = LocalTask::new(
         "response-only".into(),
         vec![],
         Instruction {
-            prompt: "Respond without editing files.".into(),
+            prompt: "Reply ready without editing files.".into(),
         },
-        Criterion::State {
-            predicate: Predicate::Present {
-                path: vec!["response".into()],
-            },
-        },
+        |outcome| outcome.response == "ready",
         vec![],
         Reference {
             edits: vec![],
-            completion: Value::Bool(true),
+            completion: "ready".into(),
         },
     )?;
     let outcome = Outcome {
         changed_files: vec!["extra.txt".into()],
         verification: Verification::Unchecked,
-        response: Value::Bool(true),
+        response: "ready".into(),
         facts: vec![],
     };
     for (name, passed) in task.grade(&outcome)? {
