@@ -2,7 +2,8 @@
 
 The [shared grading example](genius-bench-kernel/examples/grade_response/main.go) constructs a
 validated task and grades an outcome through cgo. The binding supports state
-tasks with a presence predicate and boolean or null values. Use
+tasks with Present and Equals predicates and ordinary Go `string`, `bool`, or `nil` values.
+The example checks that the response equals the string `ready`. Use
 `task.GradeReference(bench.Unchecked())` to grade the task's stored reference.
 Use `errors.As` with `*bench.ValidationError` or `*bench.GradingError` to
 inspect declaration issues and verifier harness failures.
