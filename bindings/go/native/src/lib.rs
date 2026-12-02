@@ -113,7 +113,7 @@ struct InputTask {
     allowed_files: Buffer<Text>,
     completion: InputValue,
     expected: InputValue,
-    predicate: u8,
+    criterion: u8,
 }
 
 type Task = CoreTask<Option<Criterion>>;
@@ -130,7 +130,7 @@ impl InputTask {
             edits: self.edits.files()?,
             completion: self.completion.value()?,
         };
-        let criterion = match self.predicate {
+        let criterion = match self.criterion {
             0 => Some(Criterion::State {
                 predicate: Predicate::Present {
                     path: self.predicate_path.strings()?,
@@ -143,7 +143,7 @@ impl InputTask {
                 },
             }),
             2 => None,
-            _ => return Err(Reply::Invalid("Invalid predicate tag")),
+            _ => return Err(Reply::Invalid("Invalid criterion tag")),
         };
         Task::from_host(id, fixture, instruction, criterion, allowed, reference)
             .map_err(Reply::Validation)
@@ -189,7 +189,7 @@ struct InputOutcome {
 const _: () = assert!(
     size_of::<InputValue>() == 24
         && size_of::<InputTask>() == 152
-        && offset_of!(InputTask, predicate) == 144
+        && offset_of!(InputTask, criterion) == 144
         && size_of::<InputOutcome>() == 80
 );
 
@@ -352,7 +352,7 @@ mod tests {
                 tag: 0,
                 text: "".into(),
             },
-            predicate: 0,
+            criterion: 0,
         };
         let mut task = ptr::dangling_mut();
         unsafe {

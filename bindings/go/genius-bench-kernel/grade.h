@@ -10,7 +10,7 @@ typedef struct { gb_string path, contents; } gb_file;
 typedef struct { const gb_file *data; size_t len; } gb_files;
 enum { GB_NULL, GB_FALSE, GB_TRUE, GB_STRING };
 typedef struct { uint8_t tag; gb_string text; } gb_value;
-enum { GB_PRESENT, GB_EQUALS, GB_CALLBACK };
+enum { GB_PRESENT, GB_EQUALS, GB_CHECK };
 typedef struct { gb_string name; gb_value value; } gb_fact;
 typedef struct { const gb_fact *data; size_t len; } gb_facts;
 
@@ -19,7 +19,7 @@ typedef struct {
     gb_files fixture, edits;
     gb_strings predicate_path, allowed_files;
     gb_value completion, expected;
-    uint8_t predicate;
+    uint8_t criterion;
 } gb_task_input;
 
 enum { GB_UNCHECKED, GB_PASSED, GB_FAILED, GB_INVALID_SUBMISSION, GB_TIMED_OUT, GB_HARNESS_ERROR };
@@ -30,7 +30,7 @@ typedef struct {
     gb_value response;
     gb_facts facts;
 } gb_outcome;
-_Static_assert(sizeof(gb_value) == 24 && sizeof(gb_task_input) == 152 && offsetof(gb_task_input, predicate) == 144 && sizeof(gb_outcome) == 80,
+_Static_assert(sizeof(gb_value) == 24 && sizeof(gb_task_input) == 152 && offsetof(gb_task_input, criterion) == 144 && sizeof(gb_outcome) == 80,
                "layout must match bindings/go/native/src/lib.rs");
 _Static_assert(GB_STRING == 3 && GB_EQUALS == 1 && GB_HARNESS_ERROR == 5, "tags must match bindings/go/native/src/lib.rs");
 

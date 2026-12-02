@@ -21,8 +21,10 @@ type Reference struct {
 	Completion any
 }
 
-type Criterion = any
+type Criterion interface{ criterion() }
 type Predicate interface{ predicate() }
+
+type Check func(Outcome) bool
 
 type State struct{ Predicate Predicate }
 type Present struct{ Path []string }
@@ -34,6 +36,8 @@ type Equals struct {
 
 func (Equals) predicate()  {}
 func (Present) predicate() {}
+func (State) criterion()   {}
+func (Check) criterion()   {}
 
 type TaskSpec struct {
 	ID           string
@@ -69,22 +73,24 @@ type observation struct {
 }
 
 type Outcome struct {
-	OutcomeSpec
-	initialized bool
-}
-
-func (spec OutcomeSpec) snapshot() Outcome {
-	spec.ChangedFiles = slices.Clone(spec.ChangedFiles)
-	spec.Facts = slices.Clone(spec.Facts)
-	return Outcome{OutcomeSpec: spec, initialized: true}
+	spec     OutcomeSpec
+	observed *observation
 }
 
 func NewOutcome(spec OutcomeSpec) (Outcome, error) {
-	if _, err := spec.observation(); err != nil {
+	observed, err := spec.observation()
+	if err != nil {
 		return Outcome{}, err
 	}
-	return spec.snapshot(), nil
+	spec.ChangedFiles = observed.changedFiles
+	spec.Facts = slices.Clone(spec.Facts)
+	return Outcome{spec: spec, observed: &observed}, nil
 }
+
+func (outcome Outcome) ChangedFiles() []string     { return slices.Clone(outcome.spec.ChangedFiles) }
+func (outcome Outcome) Verification() Verification { return outcome.spec.Verification }
+func (outcome Outcome) Response() any              { return outcome.spec.Response }
+func (outcome Outcome) Facts() []Fact              { return slices.Clone(outcome.spec.Facts) }
 
 func (spec OutcomeSpec) observation() (observation, error) {
 	response, err := scalarFrom(spec.Response)

@@ -186,28 +186,24 @@ func TestRejectsUnsupportedValuesAtConstruction(t *testing.T) {
 	}
 }
 
-func TestLocalCheckReceivesOutcome(t *testing.T) {
+func TestCheckReceivesOutcome(t *testing.T) {
 	spec := declaration("unused")
 	spec.Reference.Completion = "ready"
 	calls := 0
-	spec.Criterion = func(outcome bench.Outcome) bool {
+	var seen bench.Outcome
+	spec.Criterion = bench.Check(func(outcome bench.Outcome) bool {
 		calls++
-		if len(outcome.ChangedFiles) != 0 {
-			if outcome.Facts[0].Value != true || outcome.Verification != bench.Passed() {
-				t.Fatal("missing observation fields")
-			}
-			outcome.ChangedFiles[0] = "allowed"
-			outcome.Facts[0].Value = false
-		}
-		return outcome.Response == "ready"
-	}
+		seen = outcome
+		return outcome.Response() == "ready"
+	})
 	spec.AllowedFiles = []string{"allowed"}
 	task := newTask(t, spec)
-	observed := newOutcome(t, bench.OutcomeSpec{ChangedFiles: []string{"extra.txt"}, Response: "ready", Facts: []bench.Fact{{Name: "built", Value: true}}, Verification: bench.Passed()})
+	facts := []bench.Fact{{Name: "built", Value: true}}
+	observed := newOutcome(t, bench.OutcomeSpec{ChangedFiles: []string{"extra.txt"}, Response: "ready", Facts: facts, Verification: bench.Passed()})
 	scores, err := task.Grade(observed)
 	checkScores(t, scores, err, true, false)
-	if observed.ChangedFiles[0] != "extra.txt" || observed.Facts[0].Value != true {
-		t.Fatal("check mutated caller's outcome")
+	if !slices.Equal(seen.ChangedFiles(), []string{"extra.txt"}) || !slices.Equal(seen.Facts(), facts) || seen.Verification() != bench.Passed() {
+		t.Fatalf("check saw %v %v %v", seen.ChangedFiles(), seen.Facts(), seen.Verification())
 	}
 	scores, err = task.GradeReference(bench.Unchecked())
 	checkScores(t, scores, err, true, true)
@@ -216,16 +212,27 @@ func TestLocalCheckReceivesOutcome(t *testing.T) {
 	_, err = task.GradeReference(bench.HarnessError("offline"))
 	var failure *bench.GradingError
 	if !errors.As(err, &failure) || calls != 3 {
-		t.Fatalf("harness failure = %v, callback calls = %d", err, calls)
+		t.Fatalf("harness failure = %v, check calls = %d", err, calls)
+	}
+}
+
+func TestOutcomeAccessorsReturnCopies(t *testing.T) {
+	changed := []string{"extra.txt"}
+	facts := []bench.Fact{{Name: "built", Value: true}}
+	outcome := newOutcome(t, bench.OutcomeSpec{ChangedFiles: changed, Facts: facts})
+	changed[0], facts[0].Value = "allowed", false
+	outcome.ChangedFiles()[0], outcome.Facts()[0].Value = "allowed", false
+	if outcome.ChangedFiles()[0] != "extra.txt" || outcome.Facts()[0].Value != true {
+		t.Fatal("outcome shares memory with its caller")
 	}
 }
 
 func TestTaskRejectsUnsupportedCriteria(t *testing.T) {
-	for _, criterion := range []any{nil, (func(bench.Outcome) bool)(nil), true, func() bool { return true }} {
+	for _, criterion := range []bench.Criterion{nil, bench.Check(nil), bench.State{}, (*bench.State)(nil)} {
 		spec := declaration("response")
 		spec.Criterion = criterion
 		if _, err := bench.NewTask(spec); err == nil {
-			t.Fatalf("accepted invalid criterion %T", criterion)
+			t.Fatalf("accepted invalid criterion %#v", criterion)
 		}
 	}
 }

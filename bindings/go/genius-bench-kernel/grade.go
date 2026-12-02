@@ -56,7 +56,7 @@ func HarnessError(detail string) Verification {
 
 type Task struct {
 	owner     *nativeTask
-	check     func(Outcome) bool
+	check     Check
 	reference OutcomeSpec
 }
 type nativeTask struct{ pointer unsafe.Pointer }
@@ -79,19 +79,19 @@ func variant[T any](value any) (T, bool) {
 }
 
 func NewTask(spec TaskSpec) (*Task, error) {
-	check, callable := spec.Criterion.(func(Outcome) bool)
+	check, callable := spec.Criterion.(Check)
 	if callable && check == nil {
-		return nil, errors.New("nil criterion function")
+		return nil, errors.New("nil Check")
 	}
 	var input nativeInput
 	defer input.Unpin()
 	var path []string
 	var expected any
-	kind := C.uint8_t(C.GB_CALLBACK)
+	kind := C.uint8_t(C.GB_CHECK)
 	if !callable {
 		state, ok := variant[State](spec.Criterion)
 		if !ok {
-			return nil, errors.New("expected a State criterion or func(Outcome) bool")
+			return nil, errors.New("expected a State or Check criterion")
 		}
 		if present, ok := variant[Present](state.Predicate); ok {
 			kind, path = C.GB_PRESENT, present.Path
@@ -114,7 +114,7 @@ func NewTask(spec TaskSpec) (*Task, error) {
 		prompt:         input.text(spec.Instruction.Prompt),
 		fixture:        input.files(spec.Fixture),
 		edits:          input.files(spec.Reference.Edits),
-		predicate:      kind,
+		criterion:      kind,
 		predicate_path: input.strings(path),
 		expected:       input.value(expectation),
 		allowed_files:  input.strings(spec.AllowedFiles),
@@ -138,15 +138,12 @@ func (task *Task) Grade(outcome Outcome) ([]Score, error) {
 	if task == nil || task.owner == nil {
 		return nil, errors.New("uninitialized task")
 	}
-	if !outcome.initialized {
+	spec := outcome.observed
+	if spec == nil {
 		return nil, errors.New("uninitialized outcome")
 	}
-	spec, err := outcome.observation()
-	if err != nil {
-		return nil, err
-	}
 	var correct C.uint8_t
-	if task.check != nil && spec.verification.tag != C.GB_HARNESS_ERROR && task.check(outcome.snapshot()) {
+	if task.check != nil && spec.verification.tag != C.GB_HARNESS_ERROR && task.check(outcome) {
 		correct = 1
 	}
 	var input nativeInput
@@ -168,7 +165,11 @@ func (task *Task) GradeReference(verification Verification) ([]Score, error) {
 	}
 	spec := task.reference
 	spec.Verification = verification
-	return task.Grade(Outcome{OutcomeSpec: spec, initialized: true})
+	outcome, err := NewOutcome(spec)
+	if err != nil {
+		return nil, err
+	}
+	return task.Grade(outcome)
 }
 
 type nativeInput struct{ runtime.Pinner }

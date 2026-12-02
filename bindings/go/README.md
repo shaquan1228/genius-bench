@@ -1,15 +1,18 @@
 # Go binding
 
 The [shared grading example](genius-bench-kernel/examples/grade_response/main.go) constructs a
-validated task and grades an outcome through cgo. Set `TaskSpec.Criterion` to a function over the observed outcome.
+validated task and grades an outcome through cgo. Set `TaskSpec.Criterion` to a
+`bench.Check`, a function that decides correctness from the observed outcome.
 
 ```go
-Criterion: func(outcome bench.Outcome) bool { return outcome.Response == "ready" },
+Criterion: bench.Check(func(outcome bench.Outcome) bool { return outcome.Response() == "ready" }),
 ```
 
-The callback also receives changed files, verification status, and facts.
-Responses and fact values accept ordinary Go strings, booleans, or nil.
-A task can also declare a portable `State` criterion with `Present` or `Equals`.
+An `Outcome` is read-only. `ChangedFiles()`, `Verification()`, `Response()`, and
+`Facts()` return copies. Responses and fact values accept ordinary Go strings,
+booleans, or nil. A `Task` may run its check from several goroutines at once, so
+the check must be safe for concurrent use. A task can also declare a portable
+`State` criterion with `Present` or `Equals`.
 Use `task.GradeReference(bench.Unchecked())` to grade the task's stored reference.
 Use `errors.As` with `*bench.ValidationError` or `*bench.GradingError` to
 inspect declaration issues and verifier harness failures.
