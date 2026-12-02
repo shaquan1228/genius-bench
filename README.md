@@ -1,7 +1,7 @@
 # Genius Bench
 
 Genius Bench grades an observed outcome against a task declaration. The Rust
-core checks file scope and records the result of a local callback or a declarative criterion. Python, Ruby, and Go call
+core evaluates the task's criterion and file scope. Python, Ruby, and Go call
 that core through native bindings.
 
 ## Install
@@ -24,21 +24,36 @@ Go requires cgo and a C toolchain to link the bundled Rust archive.
 
 ## Supported Languages
 
-The examples ask the candidate to reply with `ready` and leave the files alone.
-Each task takes a criterion. In these examples the criterion is a function that reads the outcome and returns a boolean.
-The candidate replies with `ready` and edits `extra.txt`. The grader reports
-`correctness true` and `scope false`.
+The task asks the candidate to reply with `ready` without editing files. Its
+criterion is a check: a function in your language that reads the outcome and
+returns a boolean. The candidate replies with `ready` and edits `extra.txt`.
+Every example prints the same two scores, in order:
 
-| Language and example | Correctness check |
-| --- | --- |
-| [Go](bindings/go/genius-bench-kernel/examples/grade_response/main.go) | `Criterion: func(outcome bench.Outcome) bool { return outcome.Response == "ready" }` |
-| [Python](bindings/python/examples/grade_response.py) | `criterion=lambda outcome: outcome.response == "ready"` |
-| [Ruby](bindings/ruby/examples/grade_response.rb) | `criterion: ->(outcome) { outcome.response == "ready" }` |
-| [Rust](crates/semantic-core/examples/grade_response.rs) | `\|outcome: &Outcome\| outcome.response == "ready"` |
+```text
+correctness true
+scope false
+```
 
-Callbacks run in the language that defines them. For a portable declaration,
+| Language and example | Check | Grade the outcome |
+| --- | --- | --- |
+| [Go](bindings/go/genius-bench-kernel/examples/grade_response/main.go) | `bench.Check(func(outcome bench.Outcome) bool { return outcome.Response() == "ready" })` | `task.Grade(outcome)` |
+| [Python](bindings/python/examples/grade_response.py) | `lambda outcome: outcome.response == "ready"` | `task.grade(outcome=outcome)` |
+| [Ruby](bindings/ruby/examples/grade_response.rb) | `->(outcome) { outcome.response == "ready" }` | `task.grade(outcome: outcome)` |
+| [Rust](crates/semantic-core/examples/grade_response.rs) | `\|outcome: &Outcome\| outcome.response == "ready"` | `task.grade(&outcome)` |
+
+A check runs in the language that defines it and uses that language's equality.
+The core still scores file scope and rejects a verifier harness failure before
+the check runs. A task with a check cannot be exported or compared by value.
+
+For a portable task, declare the criterion instead. The core evaluates it the
+same way in every language:
+
+```python
+criterion=Criterion.State(predicate=Predicate.Equals(path=["response"], expected="ready"))
+```
+
 Rust, Python, and Ruby support state predicates, answer rubrics, and code
-verifiers. Go supports state tasks with presence and equality predicates.
+verifiers. Go supports state tasks with `Present` and `Equals` predicates.
 
 ## What the core grades
 
