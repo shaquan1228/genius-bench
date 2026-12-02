@@ -519,6 +519,37 @@ fn boolean(ruby: &Ruby, value: RValue) -> Result<bool, Error> {
     }
 }
 
+fn plain(ruby: &Ruby, value: &core::Value) -> Result<RValue, Error> {
+    Ok(match value {
+        core::Value::Null => ruby.qnil().as_value(),
+        core::Value::Bool(value) => value.into_value_with(ruby),
+        core::Value::Int(value) => ruby.integer_from_i64(*value).as_value(),
+        core::Value::Float(value) => ruby.float_from_f64(*value).as_value(),
+        core::Value::String(value) => string(ruby, value).as_value(),
+        core::Value::List(items) => {
+            let list = ruby.ary_new_capa(items.len());
+            for item in items {
+                list.push(plain(ruby, item)?)?;
+            }
+            list.as_value()
+        }
+        core::Value::Record(fields) => {
+            let record = ruby.hash_new();
+            let mut names = HashSet::new();
+            for (name, item) in fields {
+                if names.insert(name.as_str()) {
+                    record.aset(string(ruby, name), plain(ruby, item)?)?;
+                }
+            }
+            record.as_value()
+        }
+    })
+}
+
+fn value_to_ruby(ruby: &Ruby, this: &Value) -> Result<RValue, Error> {
+    plain(ruby, &this.0)
+}
+
 fn value_from_ruby(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Value>, Error> {
     let (value,): (RValue,) = required(args, &["value"])?;
     Ok(frozen(
@@ -1300,7 +1331,7 @@ fn task_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Task>, Error> {
     } else {
         return Err(unexpected(ruby, "a Criterion or a #call check", criterion));
     };
-    let declaration = core::Task::from_host(
+    let declaration = core::Task::new(
         text(ruby, id)?,
         objects::<SourceFile>(ruby, fixture)?
             .into_iter()
@@ -1366,18 +1397,15 @@ fn task_reference_outcome(
 
 fn task_assess(ruby: &Ruby, this: Obj<Task>, args: &[RValue]) -> Result<Obj<Assessment>, Error> {
     let (outcome,): (Obj<Outcome>,) = required(args, &["outcome"])?;
-    let mut correct = false;
-    if this.0.criterion().is_none() {
-        outcome
-            .0
-            .ensure_gradable()
-            .map_err(|failure| grading_error(ruby, failure))?;
-        correct = boolean(ruby, this.funcall("evaluate", (outcome,))?)?;
-    }
     this.0
-        .assess_with_result(&outcome.0, correct)
+        .assess_with(&outcome.0, |_| {
+            boolean(ruby, this.funcall("evaluate", (outcome,))?)
+        })
         .map(|assessment| frozen(ruby, Assessment(assessment)))
-        .map_err(|failure| grading_error(ruby, failure))
+        .map_err(|failure| match failure {
+            core::AssessFailure::Grading(failure) => grading_error(ruby, failure),
+            core::AssessFailure::Check(error) => error,
+        })
 }
 
 fn version(ruby: &Ruby) -> RString {
@@ -1407,6 +1435,7 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     value.define_singleton_method("from_ruby", function!(value_from_ruby, -1))?;
     value.define_method("get", method!(value_get, -1))?;
     value.define_method("equal_to?", method!(value_equal_to, -1))?;
+    value.define_method("to_ruby", method!(value_to_ruby, 0))?;
     define_variants!(ruby, value, Value);
 
     let record = module.define_class("Record", object)?;

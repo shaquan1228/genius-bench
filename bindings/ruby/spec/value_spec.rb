@@ -254,6 +254,12 @@ RSpec.describe GeniusBench::Value do
     end
   end
 
+  describe "#to_ruby" do
+    subject { described_class.from_ruby(value: {"list" => [1, 2.5, nil, true, "x"], "record" => {"a" => false}}).to_ruby }
+
+    it { is_expected.to eq({"list" => [1, 2.5, nil, true, "x"], "record" => {"a" => false}}) }
+  end
+
   describe "#value" do
     it "exists only on scalar variants" do
       expect { kernel([]).value }.to raise_error(NoMethodError)

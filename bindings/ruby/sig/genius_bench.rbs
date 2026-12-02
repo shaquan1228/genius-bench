@@ -21,6 +21,7 @@ module GeniusBench
     def self.from_ruby: (value: kernel_input) -> Value
     def get: (path: Array[::String]) -> Value?
     def equal_to?: (other: kernel_input) -> bool
+    def to_ruby: () -> plain
     def ==: (untyped other) -> bool
     def eql?: (untyped other) -> bool
     def hash: () -> Integer
