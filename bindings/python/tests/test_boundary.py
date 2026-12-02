@@ -1001,3 +1001,20 @@ def test_local_check_propagates_exceptions_and_requires_bool():
         grading(fail, k.Verification.Unchecked())
     with pytest.raises(TypeError, match="bool"):
         grading(lambda _: 1, k.Verification.Unchecked())
+    with pytest.raises(TypeError, match="callable"):
+        grading(k.Criterion.State, k.Verification.Unchecked())
+
+
+def test_local_check_receives_sequences_as_lists():
+    task = k.Task(
+        id="local",
+        fixture=[],
+        instruction=k.Instruction(prompt="pair"),
+        criterion=lambda outcome: outcome.response == ["a", "b"],
+        allowed_files=[],
+        reference=k.Reference(edits=[], completion=("a", "b")),
+    )
+    assert task.grade_reference(verification=k.Verification.Unchecked()) == (
+        ("correctness", True),
+        ("scope", True),
+    )

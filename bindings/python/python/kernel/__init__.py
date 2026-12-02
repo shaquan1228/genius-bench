@@ -113,7 +113,7 @@ class Task(_TaskDeclaration, _Generic[_T]):
 
     def __new__(cls, *, id, fixture, instruction, criterion, allowed_files, reference):
         portable = isinstance(criterion, Criterion)
-        if not portable and not callable(criterion):
+        if not portable and (not callable(criterion) or isinstance(criterion, type)):
             raise TypeError("criterion must be a Criterion or a callable")
         task = super().__new__(
             cls,
