@@ -43,12 +43,17 @@ pub struct Case {
     pub files: Vec<File>,
 }
 
-pub trait TaskCriterion {
-    fn declaration(&self) -> Option<&Criterion> {
-        None
-    }
+mod sealed {
+    pub trait Sealed {}
+}
+
+pub trait TaskCriterion: sealed::Sealed {
+    fn declaration(&self) -> Option<&Criterion>;
     fn assess(&self, outcome: &Outcome, observation: &Value) -> Assessment;
 }
+
+impl sealed::Sealed for Criterion {}
+impl<F: Fn(&Outcome) -> bool> sealed::Sealed for F {}
 
 impl TaskCriterion for Criterion {
     fn declaration(&self) -> Option<&Criterion> {
@@ -60,6 +65,9 @@ impl TaskCriterion for Criterion {
 }
 
 impl<F: Fn(&Outcome) -> bool> TaskCriterion for F {
+    fn declaration(&self) -> Option<&Criterion> {
+        None
+    }
     fn assess(&self, outcome: &Outcome, _: &Value) -> Assessment {
         checked_assessment(self(outcome))
     }
