@@ -1,6 +1,6 @@
 use genius_bench_kernel::{
-    Criterion, File, GradingFailure, Instruction, Outcome, Predicate, Reference, Scores, Task,
-    ValidationFailure, Value, Verification,
+    Criterion, File, GradingFailure, Instruction, Outcome, Predicate, Reference, Scores,
+    Task as CoreTask, ValidationFailure, Value, Verification,
 };
 use std::{
     mem::{offset_of, size_of},
@@ -116,33 +116,37 @@ struct InputTask {
     predicate: u8,
 }
 
+type Task = CoreTask<Option<Criterion>>;
+
 impl InputTask {
     fn task(&self) -> Result<Task, Reply> {
-        Task::new(
-            self.id.string()?,
-            self.fixture.files()?,
-            Instruction {
-                prompt: self.prompt.string()?,
-            },
-            Criterion::State {
-                predicate: match self.predicate {
-                    0 => Predicate::Present {
-                        path: self.predicate_path.strings()?,
-                    },
-                    1 => Predicate::Equals {
-                        path: self.predicate_path.strings()?,
-                        expected: self.expected.value()?,
-                    },
-                    _ => return Err(Reply::Invalid("Invalid predicate tag")),
+        let id = self.id.string()?;
+        let fixture = self.fixture.files()?;
+        let instruction = Instruction {
+            prompt: self.prompt.string()?,
+        };
+        let allowed = self.allowed_files.strings()?;
+        let reference = Reference {
+            edits: self.edits.files()?,
+            completion: self.completion.value()?,
+        };
+        let criterion = match self.predicate {
+            0 => Some(Criterion::State {
+                predicate: Predicate::Present {
+                    path: self.predicate_path.strings()?,
                 },
-            },
-            self.allowed_files.strings()?,
-            Reference {
-                edits: self.edits.files()?,
-                completion: self.completion.value()?,
-            },
-        )
-        .map_err(Reply::Validation)
+            }),
+            1 => Some(Criterion::State {
+                predicate: Predicate::Equals {
+                    path: self.predicate_path.strings()?,
+                    expected: self.expected.value()?,
+                },
+            }),
+            2 => None,
+            _ => return Err(Reply::Invalid("Invalid predicate tag")),
+        };
+        Task::from_host(id, fixture, instruction, criterion, allowed, reference)
+            .map_err(Reply::Validation)
     }
 }
 
@@ -248,35 +252,15 @@ unsafe extern "C" fn genius_bench_go_free_task(task: *mut Task) {
 unsafe extern "C" fn genius_bench_go_grade(
     task: *const Task,
     input: *const InputOutcome,
+    correct: u8,
 ) -> *mut Reply {
     boundary(|| {
         let task = unsafe { task.as_ref() }.ok_or(Reply::Invalid("Missing task"))?;
         let input = unsafe { input.as_ref() }.ok_or(Reply::Invalid("Missing outcome"))?;
-        task.grade(&input.outcome()?)
-            .map(Some)
+        let outcome = input.outcome()?;
+        task.assess_with_result(&outcome, correct != 0)
+            .map(|assessment| Some(assessment.scores()))
             .map_err(Reply::Grading)
-    })
-}
-
-#[unsafe(no_mangle)]
-unsafe extern "C" fn genius_bench_go_grade_reference(
-    task: *const Task,
-    verification: InputVerification,
-) -> *mut Reply {
-    boundary(|| {
-        let task = unsafe { task.as_ref() }.ok_or(Reply::Invalid("Missing task"))?;
-        let reference = task.reference();
-        let outcome = Outcome {
-            changed_files: reference
-                .edits
-                .iter()
-                .map(|file| file.path.clone())
-                .collect(),
-            verification: verification.verification()?,
-            response: reference.completion.clone(),
-            facts: Vec::new(),
-        };
-        task.grade(&outcome).map(Some).map_err(Reply::Grading)
     })
 }
 

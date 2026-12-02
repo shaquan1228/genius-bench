@@ -10,7 +10,7 @@ typedef struct { gb_string path, contents; } gb_file;
 typedef struct { const gb_file *data; size_t len; } gb_files;
 enum { GB_NULL, GB_FALSE, GB_TRUE, GB_STRING };
 typedef struct { uint8_t tag; gb_string text; } gb_value;
-enum { GB_PRESENT, GB_EQUALS };
+enum { GB_PRESENT, GB_EQUALS, GB_CALLBACK };
 typedef struct { gb_string name; gb_value value; } gb_fact;
 typedef struct { const gb_fact *data; size_t len; } gb_facts;
 
@@ -42,8 +42,7 @@ typedef struct { gb_string name, message; uint8_t passed; } gb_row;
 
 gb_result *genius_bench_go_new_task(const gb_task_input *input, gb_task **task);
 void genius_bench_go_free_task(gb_task *task);
-gb_result *genius_bench_go_grade(const gb_task *task, const gb_outcome *outcome);
-gb_result *genius_bench_go_grade_reference(const gb_task *task, gb_verification verification);
+gb_result *genius_bench_go_grade(const gb_task *task, const gb_outcome *outcome, uint8_t correct);
 gb_result_info genius_bench_go_info(const gb_result *result);
 gb_row genius_bench_go_get_row(const gb_result *result, size_t index);
 void genius_bench_go_free_result(gb_result *result);

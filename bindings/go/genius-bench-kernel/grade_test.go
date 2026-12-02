@@ -185,3 +185,47 @@ func TestRejectsUnsupportedValuesAtConstruction(t *testing.T) {
 		t.Fatal("accepted map fact")
 	}
 }
+
+func TestLocalCheckReceivesOutcome(t *testing.T) {
+	spec := declaration("unused")
+	spec.Reference.Completion = "ready"
+	calls := 0
+	spec.Criterion = func(outcome bench.Outcome) bool {
+		calls++
+		if len(outcome.ChangedFiles) != 0 {
+			if outcome.Facts[0].Value != true || outcome.Verification != bench.Passed() {
+				t.Fatal("missing observation fields")
+			}
+			outcome.ChangedFiles[0] = "allowed"
+			outcome.Facts[0].Value = false
+		}
+		return outcome.Response == "ready"
+	}
+	spec.AllowedFiles = []string{"allowed"}
+	task := newTask(t, spec)
+	observed := newOutcome(t, bench.OutcomeSpec{ChangedFiles: []string{"extra.txt"}, Response: "ready", Facts: []bench.Fact{{Name: "built", Value: true}}, Verification: bench.Passed()})
+	scores, err := task.Grade(observed)
+	checkScores(t, scores, err, true, false)
+	if observed.ChangedFiles[0] != "extra.txt" || observed.Facts[0].Value != true {
+		t.Fatal("check mutated caller's outcome")
+	}
+	scores, err = task.GradeReference(bench.Unchecked())
+	checkScores(t, scores, err, true, true)
+	scores, err = task.Grade(newOutcome(t, bench.OutcomeSpec{Response: false}))
+	checkScores(t, scores, err, false, true)
+	_, err = task.GradeReference(bench.HarnessError("offline"))
+	var failure *bench.GradingError
+	if !errors.As(err, &failure) || calls != 3 {
+		t.Fatalf("harness failure = %v, callback calls = %d", err, calls)
+	}
+}
+
+func TestTaskRejectsUnsupportedCriteria(t *testing.T) {
+	for _, criterion := range []any{nil, (func(bench.Outcome) bool)(nil), true, func() bool { return true }} {
+		spec := declaration("response")
+		spec.Criterion = criterion
+		if _, err := bench.NewTask(spec); err == nil {
+			t.Fatalf("accepted invalid criterion %T", criterion)
+		}
+	}
+}
