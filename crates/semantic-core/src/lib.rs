@@ -14,7 +14,7 @@ pub use failure::{GradingFailure, Issue, ValidationFailure};
 pub use file::File;
 pub use outcome::{Outcome, Verification};
 pub use predicate::Predicate;
-pub use task::{Case, Instruction, Reference, Task};
+pub use task::{Case, Instruction, Reference, Task, TaskCriterion};
 pub use value::Value;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

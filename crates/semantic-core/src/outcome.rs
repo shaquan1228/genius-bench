@@ -1,4 +1,4 @@
-use crate::Value;
+use crate::{GradingFailure, Value};
 
 /* Outcome: what the harness observed, distinct from claims in a response. The
 verification status stays typed so a harness fault is never an incorrect candidate;
@@ -45,6 +45,15 @@ impl Outcome {
             response: Value::Null,
             facts: Vec::new(),
         }
+    }
+
+    pub fn ensure_gradable(&self) -> Result<(), GradingFailure> {
+        if let Verification::HarnessError { detail } = &self.verification {
+            return Err(GradingFailure::VerificationHarnessError {
+                detail: detail.clone(),
+            });
+        }
+        Ok(())
     }
 
     pub fn observation(&self) -> Value {
