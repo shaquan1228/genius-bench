@@ -3,7 +3,7 @@ use genius_bench_kernel::{
     ValidationFailure, Value, Verification,
 };
 use std::{
-    mem::size_of,
+    mem::{offset_of, size_of},
     panic::{UnwindSafe, catch_unwind},
     ptr, slice, str,
 };
@@ -181,6 +181,13 @@ struct InputOutcome {
     response: InputValue,
     facts: Buffer<InputFact>,
 }
+
+const _: () = assert!(
+    size_of::<InputValue>() == 24
+        && size_of::<InputTask>() == 152
+        && offset_of!(InputTask, predicate) == 144
+        && size_of::<InputOutcome>() == 80
+);
 
 impl InputOutcome {
     fn outcome(&self) -> Result<Outcome, Reply> {

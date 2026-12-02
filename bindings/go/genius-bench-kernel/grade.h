@@ -30,6 +30,9 @@ typedef struct {
     gb_value response;
     gb_facts facts;
 } gb_outcome;
+_Static_assert(sizeof(gb_value) == 24 && sizeof(gb_task_input) == 152 && offsetof(gb_task_input, predicate) == 144 && sizeof(gb_outcome) == 80,
+               "layout must match bindings/go/native/src/lib.rs");
+_Static_assert(GB_STRING == 3 && GB_EQUALS == 1 && GB_HARNESS_ERROR == 5, "tags must match bindings/go/native/src/lib.rs");
 
 typedef struct gb_task gb_task;
 typedef struct gb_result gb_result;
