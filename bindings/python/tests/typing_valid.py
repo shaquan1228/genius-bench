@@ -58,6 +58,14 @@ task = Task(
     allowed_files=[],
     reference=Reference(edits=[], completion=None),
 )
+callback_task = Task(
+    id="callback",
+    fixture=files,
+    instruction=Instruction(prompt="Answer"),
+    criterion=lambda observed: observed.response == "ready",
+    allowed_files=[],
+    reference=Reference(edits=[], completion="ready"),
+)
 outcome = Outcome(
     changed_files=[],
     verification=Verification.Unchecked(),

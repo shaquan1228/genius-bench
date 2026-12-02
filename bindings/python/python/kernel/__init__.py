@@ -1,7 +1,8 @@
 from dataclasses import fields, is_dataclass
-from typing import Protocol
+from typing import Generic as _Generic, NamedTuple, Protocol, TypeVar as _TypeVar
 
 from ._native import (
+    _TaskDeclaration,
     Assessment,
     Case,
     Criterion,
@@ -16,7 +17,6 @@ from ._native import (
     Reference,
     REQUIRED_SCORES,
     Rubric,
-    Task,
     TextRule,
     ValidationError,
     Value,
@@ -38,6 +38,7 @@ __all__ = [
     "Instruction",
     "Issue",
     "KernelValue",
+    "CheckOutcome",
     "NESTING_LIMIT",
     "Outcome",
     "PlainValue",
@@ -95,6 +96,80 @@ VerificationVariant = (
 )
 AssessmentVariant = Assessment.Check | Assessment.All
 CriterionVariant = Criterion.Code | Criterion.Answer | Criterion.State
+
+
+class CheckOutcome(NamedTuple):
+    changed_files: tuple[str, ...]
+    verification: VerificationVariant
+    response: PlainValue
+    facts: tuple[tuple[str, PlainValue], ...]
+
+
+_T = _TypeVar("_T", covariant=True)
+
+
+class Task(_TaskDeclaration, _Generic[_T]):
+    __slots__ = ("_criterion",)
+
+    def __new__(cls, *, id, fixture, instruction, criterion, allowed_files, reference):
+        portable = isinstance(criterion, Criterion)
+        if not portable and not callable(criterion):
+            raise TypeError("criterion must be a Criterion or a callable")
+        task = super().__new__(
+            cls,
+            id=id,
+            fixture=fixture,
+            instruction=instruction,
+            criterion=criterion if portable else None,
+            allowed_files=allowed_files,
+            reference=reference,
+        )
+        object.__setattr__(task, "_criterion", criterion)
+        return task
+
+    def __setattr__(self, name, value):
+        raise AttributeError("Task is immutable")
+
+    def __delattr__(self, name):
+        raise AttributeError("Task is immutable")
+
+    @property
+    def criterion(self):
+        return self._criterion
+
+    def __eq__(self, other):
+        if not isinstance(other, Task):
+            return NotImplemented
+        if callable(self.criterion) or callable(other.criterion):
+            return self is other
+        return super().__eq__(other)
+
+    def __ne__(self, other):
+        if not isinstance(other, Task):
+            return NotImplemented
+        return not self == other
+
+    def __hash__(self):
+        return object.__hash__(self) if callable(self.criterion) else super().__hash__()
+
+    def _evaluate(self, outcome):
+        return self.criterion(
+            CheckOutcome(
+                outcome.changed_files,
+                outcome.verification,
+                outcome.response.to_python(),
+                tuple((name, value.to_python()) for name, value in outcome.facts),
+            )
+        )
+
+    def assess(self, *, outcome):
+        return self._assess(outcome, self._evaluate)
+
+    def grade(self, *, outcome):
+        return self.assess(outcome=outcome).scores()
+
+    def grade_reference(self, *, verification):
+        return self.grade(outcome=self._reference_outcome(verification))
 
 
 class KernelValue(Protocol):

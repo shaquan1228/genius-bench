@@ -376,19 +376,6 @@ impl Plain for core::Issue {
     }
 }
 
-impl Plain for core::Task {
-    fn plain(&self) -> core::Value {
-        record([
-            ("id", self.id().to_string().plain()),
-            ("fixture", list(self.fixture())),
-            ("instruction", self.instruction().plain()),
-            ("criterion", self.criterion().plain()),
-            ("allowed_files", list(self.allowed_files())),
-            ("reference", self.reference().plain()),
-        ])
-    }
-}
-
 fn python<'py>(py: Python<'py>, value: &core::Value) -> PyResult<Bound<'py, PyAny>> {
     match value {
         core::Value::Null => Ok(py.None().into_bound(py)),
@@ -1249,28 +1236,35 @@ fn grading_error(py: Python<'_>, failure: core::GradingFailure) -> PyErr {
     result.err().unwrap_or(error)
 }
 
-#[pyclass(module = "kernel._native", frozen, eq, hash, from_py_object)]
-#[derive(Clone, PartialEq, Hash)]
-struct Task(core::Task);
+#[pyclass(
+    module = "kernel._native",
+    subclass,
+    frozen,
+    eq,
+    hash,
+    skip_from_py_object
+)]
+#[derive(PartialEq, Hash)]
+struct _TaskDeclaration(core::Task<Option<core::Criterion>>);
 
 #[pymethods]
-impl Task {
+impl _TaskDeclaration {
     #[new]
     #[pyo3(signature = (*, id, fixture, instruction, criterion, allowed_files, reference))]
     fn new(
         id: String,
         fixture: Vec<SourceFile>,
         instruction: Instruction,
-        criterion: Criterion,
+        criterion: Option<Criterion>,
         allowed_files: Vec<String>,
         reference: Reference,
         py: Python<'_>,
     ) -> PyResult<Self> {
-        let criterion = core::Criterion::from(criterion);
-        if let core::Criterion::State { predicate } = &criterion {
+        let criterion = criterion.map(core::Criterion::from);
+        if let Some(core::Criterion::State { predicate }) = &criterion {
             check_predicate_depth(predicate, 1)?;
         }
-        core::Task::new(
+        core::Task::from_host(
             id,
             fixture.into_iter().map(|file| file.0).collect(),
             instruction.0,
@@ -1297,10 +1291,6 @@ impl Task {
         Instruction(self.0.instruction().clone())
     }
     #[getter]
-    fn criterion(&self) -> Criterion {
-        self.0.criterion().clone().into()
-    }
-    #[getter]
     fn allowed_files(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
         tuple(py, self.0.allowed_files().to_vec())
     }
@@ -1312,47 +1302,57 @@ impl Task {
         Case(self.0.project())
     }
     fn to_python<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        python(py, &self.0.plain())
+        let task = &self.0;
+        let criterion = task
+            .criterion()
+            .as_ref()
+            .ok_or_else(|| PyTypeError::new_err("a Python criterion cannot be serialized"))?;
+        python(
+            py,
+            &record([
+                ("id", task.id().to_string().plain()),
+                ("fixture", list(task.fixture())),
+                ("instruction", task.instruction().plain()),
+                ("criterion", criterion.plain()),
+                ("allowed_files", list(task.allowed_files())),
+                ("reference", task.reference().plain()),
+            ]),
+        )
     }
+
     fn checks(&self) -> Option<Verifier> {
         self.0.checks().cloned().map(Verifier)
     }
-    #[pyo3(signature = (*, outcome))]
-    fn assess(&self, py: Python<'_>, outcome: PyRef<'_, Outcome>) -> PyResult<Assessment> {
-        self.0
-            .assess(&outcome.0)
-            .map(Assessment::from)
-            .map_err(|failure| grading_error(py, failure))
+
+    fn _reference_outcome(&self, verification: Verification) -> PyResult<Outcome> {
+        check_value_depth(&self.0.reference().completion, 1)?;
+        Ok(Outcome(self.0.reference_outcome(verification.into())))
     }
-    #[pyo3(signature = (*, outcome))]
-    fn grade(&self, py: Python<'_>, outcome: PyRef<'_, Outcome>) -> PyResult<Py<PyTuple>> {
-        tuple(
-            py,
-            self.0
-                .grade(&outcome.0)
-                .map_err(|failure| grading_error(py, failure))?,
-        )
-    }
-    #[pyo3(signature = (*, verification))]
-    fn grade_reference(&self, py: Python<'_>, verification: Verification) -> PyResult<Py<PyTuple>> {
-        let reference = self.0.reference();
-        check_value_depth(&reference.completion, 1)?;
-        let outcome = core::Outcome {
-            changed_files: reference
-                .edits
-                .iter()
-                .map(|file| file.path.clone())
-                .collect(),
-            verification: verification.into(),
-            response: reference.completion.clone(),
-            facts: vec![],
+
+    fn _assess(
+        &self,
+        py: Python<'_>,
+        outcome: &Bound<'_, Outcome>,
+        evaluate: &Bound<'_, PyAny>,
+    ) -> PyResult<Assessment> {
+        let correct = if self.0.criterion().is_none() {
+            outcome
+                .borrow()
+                .0
+                .ensure_gradable()
+                .map_err(|error| grading_error(py, error))?;
+            let decision = evaluate.call1((outcome,))?;
+            if !decision.is_instance_of::<PyBool>() {
+                return Err(PyTypeError::new_err("criterion must return bool"));
+            }
+            decision.extract()?
+        } else {
+            false
         };
-        tuple(
-            py,
-            self.0
-                .grade(&outcome)
-                .map_err(|failure| grading_error(py, failure))?,
-        )
+        self.0
+            .assess_with_result(&outcome.borrow().0, correct)
+            .map(Assessment::from)
+            .map_err(|error| grading_error(py, error))
     }
 }
 
@@ -1383,7 +1383,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Reference>()?;
     module.add_class::<Case>()?;
     module.add_class::<Issue>()?;
-    module.add_class::<Task>()?;
+    module.add_class::<_TaskDeclaration>()?;
     module.add("ValidationError", module.py().get_type::<ValidationError>())?;
     module.add("GradingError", module.py().get_type::<GradingError>())?;
     module.add(
