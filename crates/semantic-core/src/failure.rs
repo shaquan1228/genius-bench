@@ -42,6 +42,12 @@ impl fmt::Display for ValidationFailure {
 impl std::error::Error for ValidationFailure {}
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum AssessFailure<E> {
+    Grading(GradingFailure),
+    Check(E),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum GradingFailure {
     VerificationHarnessError { detail: String },
 }

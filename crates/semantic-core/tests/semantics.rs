@@ -1,7 +1,7 @@
 use genius_bench_kernel::{
-    Assessment, Case, Criterion, File, GradingFailure, Instruction, NESTING_LIMIT, Outcome,
-    Predicate, REQUIRED_SCORES, Reference, Rubric, SOURCE_HASH, Task, VERSION, Value, Verification,
-    Verifier,
+    AssessFailure, Assessment, Case, Criterion, File, GradingFailure, Instruction, NESTING_LIMIT,
+    Outcome, Predicate, REQUIRED_SCORES, Reference, Rubric, SOURCE_HASH, Task, VERSION, Value,
+    Verification, Verifier,
 };
 use std::{
     fs,
@@ -565,4 +565,57 @@ fn local_check_grades_candidate_and_reference_and_skips_harness_failures() {
     );
     assert_eq!(calls.get(), 2);
     assert_eq!(task.project().case_id, "local");
+}
+
+#[test]
+fn assess_with_owns_harness_precedence_and_calls_the_check_only_without_a_declaration() {
+    let task = |criterion| {
+        Task::new(
+            "host".into(),
+            vec![],
+            Instruction {
+                prompt: "Reply ready.".into(),
+            },
+            criterion,
+            vec![],
+            Reference {
+                edits: vec![],
+                completion: "ready".into(),
+            },
+        )
+        .unwrap()
+    };
+    let outcome = Outcome {
+        response: "ready".into(),
+        ..Outcome::new(vec![], Verification::Passed)
+    };
+    let correctness =
+        |result: Result<Assessment, AssessFailure<&str>>| result.unwrap().scores()[0].1;
+    let declared = task(Some(Criterion::State {
+        predicate: Predicate::Present {
+            path: vec!["response".into()],
+        },
+    }));
+    assert!(correctness(
+        declared.assess_with(&outcome, |_| unreachable!())
+    ));
+    let host = task(None);
+    assert!(correctness(host.assess_with(&outcome, |observed| Ok(
+        observed.response == "ready"
+    ))));
+    assert_eq!(
+        host.assess_with(&outcome, |_| Err("check failed"))
+            .unwrap_err(),
+        AssessFailure::Check("check failed")
+    );
+    let harness = Outcome::new(
+        vec![],
+        Verification::HarnessError {
+            detail: "offline".into(),
+        },
+    );
+    assert!(matches!(
+        host.assess_with::<&str>(&harness, |_| unreachable!()),
+        Err(AssessFailure::Grading(_))
+    ));
 }
