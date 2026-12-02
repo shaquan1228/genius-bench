@@ -343,7 +343,11 @@ module GeniusBench
     def facts: () -> Array[[String, plain]]
   end
 
-  type task_criterion = Criterion | ^(_CheckOutcome) -> bool
+  interface _Check
+    def call: (_CheckOutcome) -> bool
+  end
+
+  type task_criterion = Criterion | _Check
 
   class Task
     def self.new: (id: String, fixture: Array[SourceFile], instruction: Instruction, criterion: task_criterion, allowed_files: Array[String], reference: Reference) -> Task

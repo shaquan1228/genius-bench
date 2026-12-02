@@ -1295,10 +1295,10 @@ fn task_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Task>, Error> {
             check_predicate_depth(ruby, predicate, 1)?;
         }
         Some(criterion.0.clone())
-    } else if magnus::block::Proc::from_value(criterion).is_some() {
+    } else if criterion.respond_to("call", false)? {
         None
     } else {
-        return Err(unexpected(ruby, "a Criterion or Proc", criterion));
+        return Err(unexpected(ruby, "a Criterion or a #call check", criterion));
     };
     let declaration = core::Task::from_host(
         text(ruby, id)?,

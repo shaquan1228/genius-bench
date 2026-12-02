@@ -19,6 +19,24 @@ RSpec.describe GeniusBench::Task, "with a callable criterion" do
     expect(task.project.case_id).to eq("local")
   end
 
+  it "keeps a task rebuilt from the same check distinct" do
+    expect(described_class.new(**declaration)).not_to eq(task)
+  end
+
+  context "with an object that responds to #call" do
+    let(:check) { Class.new { def call(outcome) = outcome.response["answer"] == 42 }.new }
+
+    it "grades with it" do
+      expect(task.grade_reference(verification: GeniusBench::Verification::Unchecked.new).first).to eq(["correctness", true])
+    end
+  end
+
+  context "without #call", :contract do
+    it "rejects the criterion" do
+      expect { described_class.new(**declaration.merge(criterion: 42)) }.to raise_error(TypeError, /#call/)
+    end
+  end
+
   it "keeps tasks with process-local criteria distinct as hash keys" do
     other = described_class.new(**declaration.merge(criterion: ->(_) { false }))
     expect({task => :first, other => :second}.fetch(task)).to eq(:first)
@@ -34,6 +52,24 @@ RSpec.describe GeniusBench::Task, "with a callable criterion" do
     it "takes a fresh snapshot on each call" do
       task.grade(outcome: outcome)
       expect(task.grade(outcome: outcome).first).to eq(["correctness", true])
+    end
+
+    context "with Symbol record keys" do
+      let(:outcome) { build_outcome(response: {answer: 42}) }
+
+      it "passes String keys to the check" do
+        expect(task.grade(outcome: outcome).first).to eq(["correctness", true])
+      end
+    end
+
+    context "when the check clears the facts" do
+      let(:check) { ->(outcome) { outcome.facts.clear.empty? } }
+      let(:outcome) { build_outcome(facts: [["built", true]]) }
+
+      it "leaves the caller's facts intact" do
+        task.grade(outcome: outcome)
+        expect(outcome.facts.size).to eq(1)
+      end
     end
   end
 

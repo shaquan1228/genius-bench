@@ -7,8 +7,8 @@ require_relative File.exist?("#{versioned}.#{RbConfig::CONFIG["DLEXT"]}") ? vers
 
 module GeniusBench
   class Task
-    Snapshot = Data.define(:changed_files, :verification, :response, :facts)
-    private_constant :Snapshot
+    CheckOutcome = Data.define(:changed_files, :verification, :response, :facts)
+    private_constant :CheckOutcome
 
     def grade(outcome:)
       assess(outcome: outcome).scores
@@ -22,7 +22,7 @@ module GeniusBench
 
     def evaluate(outcome)
       facts = outcome.facts.map { |name, value| [name, plain(value)] }
-      @criterion.call(Snapshot.new(outcome.changed_files, outcome.verification, plain(outcome.response), facts))
+      @criterion.call(CheckOutcome.new(outcome.changed_files, outcome.verification, plain(outcome.response), facts))
     end
 
     def plain(value)

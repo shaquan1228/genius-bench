@@ -14,8 +14,13 @@ The platform gems cover CRuby 3.2 through 3.4 on Linux x86_64 with glibc
 set `force_ruby_platform: true` on the Gemfile entry and run `bundle install`.
 The source gem requires Rust, a C compiler, and libclang.
 
-A task accepts a callable criterion, for example `criterion: ->(outcome) { outcome.response == "ready" }`.
-It receives a fresh snapshot with Ruby values for the response and facts.
+A task accepts a check as its criterion: any object that responds to `#call`,
+for example `criterion: ->(outcome) { outcome.response == "ready" }` or
+`criterion: method(:ready?)`. The check receives a fresh outcome with plain Ruby
+values for the response and facts. Record keys arrive as Strings even when the
+outcome was built with Symbols, so read `outcome.response["answer"]`. The check
+uses Ruby equality, so `42 == 42.0` holds, unlike in a declarative `Equals`. It
+must return `true` or `false`. Tasks with a check compare by identity.
 The check supplies correctness for candidate and reference grading. File scope
 is scored independently. A verifier harness error takes precedence over the
 check, and exceptions raised by the check propagate to the caller.
