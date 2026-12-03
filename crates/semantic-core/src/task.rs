@@ -1,6 +1,6 @@
 use crate::{
-    Assessment, Criterion, File, GradingFailure, Issue, Outcome, Predicate, REQUIRED_SCORES,
-    Scores, ValidationFailure, Value, Verification, Verifier, support,
+    AssessFailure, Assessment, Criterion, File, GradingFailure, Issue, Outcome, Predicate,
+    REQUIRED_SCORES, Scores, ValidationFailure, Value, Verification, Verifier, support,
 };
 
 /* Task: one test specification combining instruction, initial files, a criterion, and a
@@ -12,11 +12,11 @@ https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
 https://huggingface.co/docs/lighteval/v0.13.0/package_reference/doc
 https://arxiv.org/abs/2406.13352 */
 #[derive(Clone, Debug, PartialEq, Hash)]
-pub struct Task {
+pub struct Task<C = Criterion> {
     id: String,
     fixture: Vec<File>,
     instruction: Instruction,
-    criterion: Criterion,
+    criterion: C,
     allowed_files: Vec<String>,
     reference: Reference,
 }
@@ -43,12 +43,63 @@ pub struct Case {
     pub files: Vec<File>,
 }
 
-impl Task {
+mod sealed {
+    pub trait Declares {
+        fn declaration(&self) -> Option<&crate::Criterion>;
+    }
+}
+use sealed::Declares;
+
+pub trait TaskCriterion: Declares {
+    fn assess(&self, outcome: &Outcome, observation: &Value) -> Assessment;
+}
+
+impl Declares for Criterion {
+    fn declaration(&self) -> Option<&Criterion> {
+        Some(self)
+    }
+}
+
+impl<F: Fn(&Outcome) -> bool> Declares for F {
+    fn declaration(&self) -> Option<&Criterion> {
+        None
+    }
+}
+
+impl Declares for Option<Criterion> {
+    fn declaration(&self) -> Option<&Criterion> {
+        self.as_ref()
+    }
+}
+
+impl TaskCriterion for Criterion {
+    fn assess(&self, _: &Outcome, observation: &Value) -> Assessment {
+        Assessment::new(self.condition(), observation.clone())
+    }
+}
+
+impl<F: Fn(&Outcome) -> bool> TaskCriterion for F {
+    fn assess(&self, outcome: &Outcome, _: &Value) -> Assessment {
+        checked_assessment(self(outcome))
+    }
+}
+
+fn checked_assessment(correct: bool) -> Assessment {
+    Assessment::new(
+        Predicate::Equals {
+            path: vec![],
+            expected: Value::Bool(true),
+        },
+        Value::Bool(correct),
+    )
+}
+
+impl<C: Declares> Task<C> {
     pub fn new(
         id: String,
         fixture: Vec<File>,
         instruction: Instruction,
-        criterion: Criterion,
+        criterion: C,
         allowed_files: Vec<String>,
         reference: Reference,
     ) -> Result<Self, ValidationFailure> {
@@ -93,34 +144,8 @@ impl Task {
             ));
         }
 
-        match &criterion {
-            Criterion::Code { verifier } => {
-                if verifier.inputs.is_empty() {
-                    issues.push(Issue::new(
-                        "verifier.inputs",
-                        "Verifier inputs cannot be empty",
-                    ));
-                }
-                let missing_fixture_input = verifier
-                    .inputs
-                    .iter()
-                    .any(|input| !fixture_paths.contains(&input.as_str()));
-                if missing_fixture_input {
-                    issues.push(Issue::new(
-                        "verifier.inputs",
-                        "Criteria read files missing from the fixture",
-                    ));
-                }
-                let artifacts_overlap_fixture = verifier
-                    .artifact_paths()
-                    .any(|path| fixture_paths.contains(&path));
-                if artifacts_overlap_fixture {
-                    issues.push(Issue::new("verifier", "Verifier artifacts overlap fixture"));
-                }
-                verifier.validate_configuration(&mut issues);
-            }
-            Criterion::Answer { rubric } => rubric.validate(&mut issues),
-            Criterion::State { .. } => {}
+        if let Some(declared) = criterion.declaration() {
+            declared.validate(&fixture_paths, &mut issues);
         }
 
         if !issues.is_empty() {
@@ -139,6 +164,16 @@ impl Task {
         })
     }
 
+    pub fn checks(&self) -> Option<&Verifier> {
+        self.criterion.declaration().and_then(Criterion::verifier)
+    }
+
+    pub fn project(&self) -> Case {
+        self.projected_case(self.checks())
+    }
+}
+
+impl<C> Task<C> {
     pub fn id(&self) -> &str {
         &self.id
     }
@@ -148,7 +183,7 @@ impl Task {
     pub fn instruction(&self) -> &Instruction {
         &self.instruction
     }
-    pub fn criterion(&self) -> &Criterion {
+    pub fn criterion(&self) -> &C {
         &self.criterion
     }
     pub fn allowed_files(&self) -> &[String] {
@@ -158,16 +193,23 @@ impl Task {
         &self.reference
     }
 
-    pub fn checks(&self) -> Option<&Verifier> {
-        match &self.criterion {
-            Criterion::Code { verifier } => Some(verifier),
-            _ => None,
+    pub fn reference_outcome(&self, verification: Verification) -> Outcome {
+        Outcome {
+            changed_files: self
+                .reference
+                .edits
+                .iter()
+                .map(|file| file.path.clone())
+                .collect(),
+            response: self.reference.completion.clone(),
+            verification,
+            facts: Vec::new(),
         }
     }
 
-    pub fn project(&self) -> Case {
+    fn projected_case(&self, verifier: Option<&Verifier>) -> Case {
         let mut files = self.fixture.clone();
-        if let Some(verifier) = self.checks() {
+        if let Some(verifier) = verifier {
             files.extend(verifier.tools.iter().cloned());
         }
         Case {
@@ -177,36 +219,61 @@ impl Task {
         }
     }
 
-    /* Grader: pure logic applying the criterion and the file scope to an observed outcome.
-    IO, execution, and presentation remain harness responsibilities.
-    https://developers.openai.com/api/docs/guides/graders */
-    pub fn assess(&self, outcome: &Outcome) -> Result<Assessment, GradingFailure> {
-        if let Verification::HarnessError { detail } = &outcome.verification {
-            return Err(GradingFailure::VerificationHarnessError {
-                detail: detail.clone(),
-            });
-        }
+    fn assessment(&self, observation: Value, correctness: Assessment) -> Assessment {
         let scope = Predicate::Within {
             path: vec!["changed_files".into()],
             allowed: self
                 .allowed_files
                 .iter()
-                .map(|name| Value::String(name.clone()))
+                .cloned()
+                .map(Value::String)
                 .collect(),
         };
-        Ok(Assessment::new(
-            Predicate::All {
-                checks: vec![
-                    (REQUIRED_SCORES[0].into(), self.criterion.condition()),
-                    (REQUIRED_SCORES[1].into(), scope),
-                ],
-            },
-            outcome.observation(),
-        ))
+        Assessment::All {
+            checks: vec![
+                (REQUIRED_SCORES[0].into(), correctness),
+                (
+                    REQUIRED_SCORES[1].into(),
+                    Assessment::new(scope, observation),
+                ),
+            ],
+        }
+    }
+}
+
+impl<C: TaskCriterion> Task<C> {
+    /* Grader: pure logic applying the criterion and the file scope to an observed outcome.
+    IO, execution, and presentation remain harness responsibilities.
+    https://developers.openai.com/api/docs/guides/graders */
+    pub fn assess(&self, outcome: &Outcome) -> Result<Assessment, GradingFailure> {
+        outcome.ensure_gradable()?;
+        let observation = outcome.observation();
+        let correctness = self.criterion.assess(outcome, &observation);
+        Ok(self.assessment(observation, correctness))
     }
 
     pub fn grade(&self, outcome: &Outcome) -> Result<Scores, GradingFailure> {
         let assessment = self.assess(outcome)?;
         Ok(assessment.scores())
+    }
+
+    pub fn grade_reference(&self, verification: Verification) -> Result<Scores, GradingFailure> {
+        self.grade(&self.reference_outcome(verification))
+    }
+}
+
+impl Task<Option<Criterion>> {
+    pub fn assess_with<E>(
+        &self,
+        outcome: &Outcome,
+        check: impl FnOnce(&Outcome) -> Result<bool, E>,
+    ) -> Result<Assessment, AssessFailure<E>> {
+        outcome.ensure_gradable().map_err(AssessFailure::Grading)?;
+        let observation = outcome.observation();
+        let correctness = match &self.criterion {
+            Some(declared) => declared.assess(outcome, &observation),
+            None => checked_assessment(check(outcome).map_err(AssessFailure::Check)?),
+        };
+        Ok(self.assessment(observation, correctness))
     }
 }

@@ -13,6 +13,17 @@ They target Linux x86_64 with glibc 2.28 or later and Apple silicon on macOS
 11 or later. Installing from the source distribution requires Rust and a C
 linker.
 
+Pass a check function to `Task` as `criterion=lambda outcome: outcome.response == "ready"`.
+It receives a fresh `CheckOutcome` with plain Python values for the response
+and facts. Lists and tuples both arrive as lists, and records arrive as dicts,
+so compare with `[...]`, not `(...)`. The check uses Python equality, so `42 == 42.0`
+and `True == 1` hold, unlike in a declarative `Equals`. It must return a `bool`.
+Tasks with a check compare by task identity.
+Use a declarative criterion for a task that you want to export with `to_python()`.
+The check supplies correctness for candidate and reference grading. File scope
+is scored independently. A verifier harness error takes precedence over the
+check, and exceptions raised by the check propagate to the caller.
+
 ## Grading a structured answer
 
 For “What is six times seven?”, use this criterion with

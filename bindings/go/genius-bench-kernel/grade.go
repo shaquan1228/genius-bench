@@ -12,17 +12,32 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"unicode/utf8"
 	"unsafe"
 )
 
-type Value struct{ tag uint8 }
+type scalar struct {
+	tag  uint8
+	text string
+}
 
-func Null() Value { return Value{} }
-func Bool(value bool) Value {
-	if value {
-		return Value{C.GB_TRUE}
+func scalarFrom(value any) (scalar, error) {
+	switch v := value.(type) {
+	case nil:
+		return scalar{tag: C.GB_NULL}, nil
+	case bool:
+		if v {
+			return scalar{tag: C.GB_TRUE}, nil
+		}
+		return scalar{tag: C.GB_FALSE}, nil
+	case string:
+		if !utf8.ValidString(v) {
+			return scalar{}, errors.New("invalid UTF-8")
+		}
+		return scalar{tag: C.GB_STRING, text: v}, nil
+	default:
+		return scalar{}, fmt.Errorf("expected string, bool, or nil, got %T", value)
 	}
-	return Value{C.GB_FALSE}
 }
 
 type Verification struct {
@@ -39,7 +54,11 @@ func HarnessError(detail string) Verification {
 	return Verification{tag: C.GB_HARNESS_ERROR, detail: detail}
 }
 
-type Task struct{ owner *nativeTask }
+type Task struct {
+	owner     *nativeTask
+	check     Check
+	reference OutcomeSpec
+}
 type nativeTask struct{ pointer unsafe.Pointer }
 
 func (task *nativeTask) ptr() *C.gb_task { return (*C.gb_task)(task.pointer) }
@@ -60,22 +79,46 @@ func variant[T any](value any) (T, bool) {
 }
 
 func NewTask(spec TaskSpec) (*Task, error) {
-	state, ok := variant[State](spec.Criterion)
-	if !ok {
-		return nil, errors.New("expected a State criterion")
+	check, callable := spec.Criterion.(Check)
+	if callable && check == nil {
+		return nil, errors.New("nil Check")
 	}
-	present, ok := variant[Present](state.Predicate)
-	if !ok {
-		return nil, errors.New("expected a Present predicate")
-	}
-
 	var input nativeInput
 	defer input.Unpin()
+	var path []string
+	var expected any
+	kind := C.uint8_t(C.GB_CHECK)
+	if !callable {
+		state, ok := variant[State](spec.Criterion)
+		if !ok {
+			return nil, errors.New("expected a State or Check criterion")
+		}
+		if present, ok := variant[Present](state.Predicate); ok {
+			kind, path = C.GB_PRESENT, present.Path
+		} else if equals, ok := variant[Equals](state.Predicate); ok {
+			kind, path, expected = C.GB_EQUALS, equals.Path, equals.Expected
+		} else {
+			return nil, errors.New("expected a Present or Equals predicate")
+		}
+	}
+	expectation, err := scalarFrom(expected)
+	if err != nil {
+		return nil, fmt.Errorf("expected value: %w", err)
+	}
+	completion, err := scalarFrom(spec.Reference.Completion)
+	if err != nil {
+		return nil, fmt.Errorf("reference completion: %w", err)
+	}
 	declaration := C.gb_task_input{
-		id: input.text(spec.ID), prompt: input.text(spec.Instruction.Prompt),
-		fixture: input.files(spec.Fixture), edits: input.files(spec.Reference.Edits),
-		present_path: input.strings(present.Path), allowed_files: input.strings(spec.AllowedFiles),
-		completion: C.uint8_t(spec.Reference.Completion.tag),
+		id:             input.text(spec.ID),
+		prompt:         input.text(spec.Instruction.Prompt),
+		fixture:        input.files(spec.Fixture),
+		edits:          input.files(spec.Reference.Edits),
+		criterion:      kind,
+		predicate_path: input.strings(path),
+		expected:       input.value(expectation),
+		allowed_files:  input.strings(spec.AllowedFiles),
+		completion:     input.value(completion),
 	}
 	var pointer *C.gb_task
 	if result := C.genius_bench_go_new_task(&declaration, &pointer); result != nil {
@@ -84,26 +127,34 @@ func NewTask(spec TaskSpec) (*Task, error) {
 	}
 	owner := &nativeTask{unsafe.Pointer(pointer)}
 	runtime.SetFinalizer(owner, (*nativeTask).free)
-	return &Task{owner}, nil
+	paths := make([]string, len(spec.Reference.Edits))
+	for i, edit := range spec.Reference.Edits {
+		paths[i] = edit.Path
+	}
+	return &Task{owner: owner, check: check, reference: OutcomeSpec{ChangedFiles: paths, Response: spec.Reference.Completion}}, nil
 }
 
 func (task *Task) Grade(outcome Outcome) ([]Score, error) {
 	if task == nil || task.owner == nil {
 		return nil, errors.New("uninitialized task")
 	}
-	spec := outcome.spec
+	spec := outcome.observed
 	if spec == nil {
 		return nil, errors.New("uninitialized outcome")
+	}
+	var correct C.uint8_t
+	if task.check != nil && spec.verification.tag != C.GB_HARNESS_ERROR && task.check(outcome) {
+		correct = 1
 	}
 	var input nativeInput
 	defer input.Unpin()
 	observation := C.gb_outcome{
-		changed_files: input.strings(spec.ChangedFiles),
-		verification:  input.verification(spec.Verification),
-		response:      C.uint8_t(spec.Response.tag),
-		facts:         input.facts(spec.Facts),
+		changed_files: input.strings(spec.changedFiles),
+		verification:  input.verification(spec.verification),
+		response:      input.value(spec.response),
+		facts:         input.facts(spec.facts),
 	}
-	result := C.genius_bench_go_grade(task.owner.ptr(), &observation)
+	result := C.genius_bench_go_grade(task.owner.ptr(), &observation, correct)
 	runtime.KeepAlive(task.owner)
 	return readResult(result)
 }
@@ -112,11 +163,13 @@ func (task *Task) GradeReference(verification Verification) ([]Score, error) {
 	if task == nil || task.owner == nil {
 		return nil, errors.New("uninitialized task")
 	}
-	var input nativeInput
-	defer input.Unpin()
-	result := C.genius_bench_go_grade_reference(task.owner.ptr(), input.verification(verification))
-	runtime.KeepAlive(task.owner)
-	return readResult(result)
+	spec := task.reference
+	spec.Verification = verification
+	outcome, err := NewOutcome(spec)
+	if err != nil {
+		return nil, err
+	}
+	return task.Grade(outcome)
 }
 
 type nativeInput struct{ runtime.Pinner }
@@ -155,10 +208,14 @@ func (input *nativeInput) files(files []SourceFile) C.gb_files {
 	return C.gb_files{data: pinSlice(input, items), len: C.size_t(len(items))}
 }
 
-func (input *nativeInput) facts(facts []Fact) C.gb_facts {
+func (input *nativeInput) value(v scalar) C.gb_value {
+	return C.gb_value{tag: C.uint8_t(v.tag), text: input.text(v.text)}
+}
+
+func (input *nativeInput) facts(facts []outcomeFact) C.gb_facts {
 	items := make([]C.gb_fact, len(facts))
 	for i, fact := range facts {
-		items[i] = C.gb_fact{name: input.text(fact.Name), value: C.uint8_t(fact.Value.tag)}
+		items[i] = C.gb_fact{name: input.text(fact.name), value: input.value(fact.value)}
 	}
 	return C.gb_facts{data: pinSlice(input, items), len: C.size_t(len(items))}
 }

@@ -1,7 +1,17 @@
-from collections.abc import Sequence
-from typing import Final, Literal, Protocol, Self, TypeAlias, final
+from collections.abc import Callable, Sequence
+from typing import (
+    Final,
+    Generic,
+    Literal,
+    NamedTuple,
+    Protocol,
+    Self,
+    TypeAlias,
+    final,
+    overload,
+)
 
-from typing_extensions import disjoint_base
+from typing_extensions import TypeVar, disjoint_base
 
 __all__ = [
     "Assessment",
@@ -14,6 +24,7 @@ __all__ = [
     "Instruction",
     "Issue",
     "KernelValue",
+    "CheckOutcome",
     "NESTING_LIMIT",
     "Outcome",
     "PlainValue",
@@ -440,8 +451,20 @@ class GradingError(RuntimeError):
     failure: Literal["verification_harness_error"]
     detail: str
 
+class CheckOutcome(NamedTuple):
+    changed_files: tuple[str, ...]
+    verification: VerificationVariant
+    response: PlainValue
+    facts: tuple[tuple[str, PlainValue], ...]
+
+_Callback: TypeAlias = Callable[[CheckOutcome], bool]
+_TaskCriterion = TypeVar(
+    "_TaskCriterion", covariant=True, default=CriterionVariant | _Callback
+)
+
 @final
-class Task:
+class Task(Generic[_TaskCriterion]):
+    @overload
     def __new__(
         cls,
         *,
@@ -451,7 +474,18 @@ class Task:
         criterion: Criterion,
         allowed_files: Sequence[str],
         reference: Reference,
-    ) -> Self: ...
+    ) -> Task[CriterionVariant]: ...
+    @overload
+    def __new__(
+        cls,
+        *,
+        id: str,
+        fixture: Sequence[SourceFile],
+        instruction: Instruction,
+        criterion: _Callback,
+        allowed_files: Sequence[str],
+        reference: Reference,
+    ) -> Task[_Callback]: ...
     @property
     def id(self) -> str: ...
     @property
@@ -459,7 +493,7 @@ class Task:
     @property
     def instruction(self) -> Instruction: ...
     @property
-    def criterion(self) -> CriterionVariant: ...
+    def criterion(self) -> _TaskCriterion: ...
     @property
     def allowed_files(self) -> tuple[str, ...]: ...
     @property

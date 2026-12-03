@@ -10,9 +10,9 @@ import (
 func main() {
 	task, err := bench.NewTask(bench.TaskSpec{
 		ID:          "response-only",
-		Instruction: bench.Instruction{Prompt: "Respond without editing files."},
-		Criterion:   bench.State{Predicate: bench.Present{Path: []string{"response"}}},
-		Reference:   bench.Reference{Completion: bench.Bool(true)},
+		Instruction: bench.Instruction{Prompt: "Reply ready without editing files."},
+		Criterion:   bench.Check(func(outcome bench.Outcome) bool { return outcome.Response() == "ready" }),
+		Reference:   bench.Reference{Completion: "ready"},
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -20,7 +20,7 @@ func main() {
 	outcome, err := bench.NewOutcome(bench.OutcomeSpec{
 		ChangedFiles: []string{"extra.txt"},
 		Verification: bench.Unchecked(),
-		Response:     bench.Bool(true),
+		Response:     "ready",
 	})
 	if err != nil {
 		log.Fatal(err)

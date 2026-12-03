@@ -24,32 +24,43 @@ Go requires cgo and a C toolchain to link the bundled Rust archive.
 
 ## Supported Languages
 
-The task asks, “Respond without editing files.” Its criterion checks for a
-response, and its list of allowed files is empty. The candidate responds
-with `true` and changes `extra.txt`. Every example prints the same two scores,
-in order:
+The task asks the candidate to reply with `ready` without editing files. Its
+criterion is a check: a function in your language that reads the outcome and
+returns a boolean. The candidate replies with `ready` and edits `extra.txt`.
+Every example prints the same two scores, in order:
 
 ```text
 correctness true
 scope false
 ```
 
-The response satisfies the presence predicate. The file edit fails the scope
-check. Follow a language link to run the complete example.
-
-| Language and example | Grade the outcome | Supported criteria |
+| Language and example | Check | Grade the outcome |
 | --- | --- | --- |
-| [Rust core](crates/semantic-core/examples/grade_response.rs) | `task.grade(&outcome)` | State predicates, answer rubrics, code verifiers |
-| [Python](bindings/python/examples/grade_response.py) | `task.grade(outcome=outcome)` | State predicates, answer rubrics, code verifiers |
-| [Ruby](bindings/ruby/examples/grade_response.rb) | `task.grade(outcome: outcome)` | State predicates, answer rubrics, code verifiers |
-| [Go](bindings/go/genius-bench-kernel/examples/grade_response/main.go) | `task.Grade(outcome)` | State tasks with a presence predicate and boolean or null values |
+| [Go](bindings/go/genius-bench-kernel/examples/grade_response/main.go) | `bench.Check(func(outcome bench.Outcome) bool { return outcome.Response() == "ready" })` | `task.Grade(outcome)` |
+| [Python](bindings/python/examples/grade_response.py) | `lambda outcome: outcome.response == "ready"` | `task.grade(outcome=outcome)` |
+| [Ruby](bindings/ruby/examples/grade_response.rb) | `->(outcome) { outcome.response == "ready" }` | `task.grade(outcome: outcome)` |
+| [Rust](crates/semantic-core/examples/grade_response.rs) | `\|outcome: &Outcome\| outcome.response == "ready"` | `task.grade(&outcome)` |
+
+A check runs in the language that defines it and uses that language's equality.
+The core still scores file scope and rejects a verifier harness failure before
+the check runs. A task with a check cannot be exported or compared by value.
+
+For a portable task, declare the criterion instead. The core evaluates it the
+same way in every language:
+
+```python
+criterion=Criterion.State(predicate=Predicate.Equals(path=["response"], expected="ready"))
+```
+
+Rust, Python, and Ruby support state predicates, answer rubrics, and code
+verifiers. Go supports state tasks with `Present` and `Equals` predicates.
 
 ## What the core grades
 
 A task holds an instruction, fixture files, a criterion, allowed files, and a
 reference. Rust validates the declaration at construction. A harness collects
 an outcome containing the candidate's response, changed files, verification
-status, and observed facts. Grading performs no I/O. A verifier harness failure
+status, and observed facts. The core grades in memory. A verifier harness failure
 returns a structured error so the caller can distinguish it from a failed score.
 
 A public case contains the identity, prompt, and public files, including any

@@ -931,3 +931,90 @@ def test_representable_reports_conversion_limits_without_raising():
 
     with pytest.raises(RuntimeError, match="callback failed"):
         k.Value.representable(value=Failing())
+
+
+def test_local_check_receives_native_values_and_preserves_scope():
+    def check(outcome):
+        assert outcome.verification.status == "unchecked"
+        answer = outcome.response.pop("answer")
+        return answer == 42 and not outcome.facts
+
+    task = k.Task(
+        id="local",
+        fixture=[],
+        instruction=k.Instruction(prompt="answer"),
+        criterion=check,
+        allowed_files=[],
+        reference=k.Reference(edits=[], completion={"answer": 42}),
+    )
+    assert type(task) is k.Task
+    assert task.criterion is check
+    assert task.checks() is None
+    assert task.id == "local"
+    assert task.fixture == task.allowed_files == ()
+    assert task.instruction.prompt == "answer"
+    assert task.reference.completion.to_python() == {"answer": 42}
+    rebuilt = k.Task(
+        id=task.id,
+        fixture=task.fixture,
+        instruction=task.instruction,
+        criterion=task.criterion,
+        allowed_files=task.allowed_files,
+        reference=task.reference,
+    )
+    assert len({task, task, rebuilt}) == 2
+    with pytest.raises(TypeError, match="cannot be serialized"):
+        task.to_python()
+    observed = k.Outcome(
+        changed_files=["extra"],
+        verification=k.Verification.Unchecked(),
+        response={"answer": "wrong"},
+        facts=[],
+    )
+    assert task.project().case_id == "local"
+    assert task.grade(outcome=observed) == (("correctness", False), ("scope", False))
+    assert observed.response.to_python() == {"answer": "wrong"}
+    assert task.grade_reference(verification=k.Verification.Unchecked()) == (
+        ("correctness", True),
+        ("scope", True),
+    )
+
+
+def test_local_check_propagates_exceptions_and_requires_bool():
+    def fail(_):
+        raise RuntimeError("callback failed")
+
+    def grading(check, verification):
+        task = k.Task(
+            id="local",
+            fixture=[],
+            instruction=k.Instruction(prompt="check"),
+            criterion=check,
+            allowed_files=[],
+            reference=k.Reference(edits=[], completion=None),
+        )
+        return task.grade_reference(verification=verification)
+
+    with pytest.raises(k.GradingError, match="worker"):
+        grading(fail, k.Verification.HarnessError(detail="worker"))
+    with pytest.raises(RuntimeError, match="callback failed"):
+        grading(fail, k.Verification.Unchecked())
+    with pytest.raises(TypeError, match="bool"):
+        grading(lambda _: 1, k.Verification.Unchecked())
+    with pytest.raises(TypeError, match="callable"):
+        grading(k.Criterion.State, k.Verification.Unchecked())
+
+
+def test_local_check_receives_sequences_as_lists():
+    task = k.Task(
+        id="local",
+        fixture=[],
+        instruction=k.Instruction(prompt="pair"),
+        criterion=lambda outcome: outcome.response == ["a", "b"],
+        allowed_files=[],
+        reference=k.Reference(edits=[], completion=("a", "b")),
+    )
+    assert task.grade_reference(verification=k.Verification.Unchecked()) == (
+        ("correctness", True),
+        ("scope", True),
+    )

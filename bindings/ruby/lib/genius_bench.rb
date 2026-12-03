@@ -6,6 +6,26 @@ versioned = File.join(__dir__, "genius_bench", RUBY_VERSION[/\d+\.\d+/], "semant
 require_relative File.exist?("#{versioned}.#{RbConfig::CONFIG["DLEXT"]}") ? versioned : "genius_bench/semantic_ruby"
 
 module GeniusBench
+  class Task
+    CheckOutcome = Data.define(:changed_files, :verification, :response, :facts)
+    private_constant :CheckOutcome
+
+    def grade(outcome:)
+      assess(outcome: outcome).scores
+    end
+
+    def grade_reference(verification:)
+      grade(outcome: reference_outcome(verification))
+    end
+
+    private
+
+    def evaluate(outcome)
+      facts = outcome.facts.map { |name, value| [name, value.to_ruby] }
+      @criterion.call(CheckOutcome.new(outcome.changed_files, outcome.verification, outcome.response.to_ruby, facts))
+    end
+  end
+
   def self.from_struct(value:)
     raise TypeError, "Expected a Struct or Data instance" unless value.is_a?(Struct) || value.is_a?(Data)
 

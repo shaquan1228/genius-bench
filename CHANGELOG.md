@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.0
+
+- Go, Python, Ruby, and Rust tasks accept a check: a function in the host
+  language that decides correctness from the outcome. The core still scores file
+  scope, orders scores, and reports verifier harness failures first.
 - Rust crate `genius-bench-kernel`: values, predicates, validated tasks, public case projections,
   grading, structured failures, and compiled source identity.
 - Python package `genius-bench-kernel`: typed native bindings, wheels for
@@ -9,5 +14,5 @@
 - Ruby gem `genius-bench-kernel`: native bindings, source and platform gems
   for Ruby 3.2 through 3.4 on Linux x86_64 and macOS arm64.
 - Go module `genius-bench-kernel` with bundled Rust archives for Linux amd64
-  and macOS arm64: construct validated state tasks with presence predicates,
+  and macOS arm64: construct validated state tasks with presence and equality predicates over string, boolean, or null values,
   grade outcomes and references, and inspect ordered scores and typed errors.

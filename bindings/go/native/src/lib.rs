@@ -1,9 +1,9 @@
 use genius_bench_kernel::{
-    Criterion, File, GradingFailure, Instruction, Outcome, Predicate, Reference, Scores, Task,
-    ValidationFailure, Value, Verification,
+    AssessFailure, Criterion, File, GradingFailure, Instruction, Outcome, Predicate, Reference,
+    Scores, Task as CoreTask, ValidationFailure, Value, Verification,
 };
 use std::{
-    mem::size_of,
+    mem::{offset_of, size_of},
     panic::{UnwindSafe, catch_unwind},
     ptr, slice, str,
 };
@@ -85,12 +85,21 @@ impl Buffer<InputFile> {
     }
 }
 
-fn value(tag: u8) -> Result<Value, Reply> {
-    match tag {
-        0 => Ok(Value::Null),
-        1 => Ok(Value::Bool(false)),
-        2 => Ok(Value::Bool(true)),
-        _ => Err(Reply::Invalid("Invalid value tag")),
+#[repr(C)]
+struct InputValue {
+    tag: u8,
+    text: Text,
+}
+
+impl InputValue {
+    fn value(&self) -> Result<Value, Reply> {
+        match self.tag {
+            0 => Ok(Value::Null),
+            1 => Ok(Value::Bool(false)),
+            2 => Ok(Value::Bool(true)),
+            3 => Ok(Value::String(self.text.string()?)),
+            _ => Err(Reply::Invalid("Invalid value tag")),
+        }
     }
 }
 
@@ -100,31 +109,44 @@ struct InputTask {
     prompt: Text,
     fixture: Buffer<InputFile>,
     edits: Buffer<InputFile>,
-    present_path: Buffer<Text>,
+    predicate_path: Buffer<Text>,
     allowed_files: Buffer<Text>,
-    completion: u8,
+    completion: InputValue,
+    expected: InputValue,
+    criterion: u8,
 }
+
+type Task = CoreTask<Option<Criterion>>;
 
 impl InputTask {
     fn task(&self) -> Result<Task, Reply> {
-        Task::new(
-            self.id.string()?,
-            self.fixture.files()?,
-            Instruction {
-                prompt: self.prompt.string()?,
-            },
-            Criterion::State {
+        let id = self.id.string()?;
+        let fixture = self.fixture.files()?;
+        let instruction = Instruction {
+            prompt: self.prompt.string()?,
+        };
+        let allowed = self.allowed_files.strings()?;
+        let reference = Reference {
+            edits: self.edits.files()?,
+            completion: self.completion.value()?,
+        };
+        let criterion = match self.criterion {
+            0 => Some(Criterion::State {
                 predicate: Predicate::Present {
-                    path: self.present_path.strings()?,
+                    path: self.predicate_path.strings()?,
                 },
-            },
-            self.allowed_files.strings()?,
-            Reference {
-                edits: self.edits.files()?,
-                completion: value(self.completion)?,
-            },
-        )
-        .map_err(Reply::Validation)
+            }),
+            1 => Some(Criterion::State {
+                predicate: Predicate::Equals {
+                    path: self.predicate_path.strings()?,
+                    expected: self.expected.value()?,
+                },
+            }),
+            2 => None,
+            _ => return Err(Reply::Invalid("Invalid criterion tag")),
+        };
+        Task::new(id, fixture, instruction, criterion, allowed, reference)
+            .map_err(Reply::Validation)
     }
 }
 
@@ -153,28 +175,35 @@ impl InputVerification {
 #[repr(C)]
 struct InputFact {
     name: Text,
-    value: u8,
+    value: InputValue,
 }
 
 #[repr(C)]
 struct InputOutcome {
     changed_files: Buffer<Text>,
     verification: InputVerification,
-    response: u8,
+    response: InputValue,
     facts: Buffer<InputFact>,
 }
+
+const _: () = assert!(
+    size_of::<InputValue>() == 24
+        && size_of::<InputTask>() == 152
+        && offset_of!(InputTask, criterion) == 144
+        && size_of::<InputOutcome>() == 80
+);
 
 impl InputOutcome {
     fn outcome(&self) -> Result<Outcome, Reply> {
         Ok(Outcome {
             changed_files: self.changed_files.strings()?,
             verification: self.verification.verification()?,
-            response: value(self.response)?,
+            response: self.response.value()?,
             facts: self
                 .facts
                 .read()?
                 .iter()
-                .map(|fact| Ok((fact.name.string()?, value(fact.value)?)))
+                .map(|fact| Ok((fact.name.string()?, fact.value.value()?)))
                 .collect::<Result<_, Reply>>()?,
         })
     }
@@ -223,35 +252,18 @@ unsafe extern "C" fn genius_bench_go_free_task(task: *mut Task) {
 unsafe extern "C" fn genius_bench_go_grade(
     task: *const Task,
     input: *const InputOutcome,
+    correct: u8,
 ) -> *mut Reply {
     boundary(|| {
         let task = unsafe { task.as_ref() }.ok_or(Reply::Invalid("Missing task"))?;
         let input = unsafe { input.as_ref() }.ok_or(Reply::Invalid("Missing outcome"))?;
-        task.grade(&input.outcome()?)
-            .map(Some)
-            .map_err(Reply::Grading)
-    })
-}
-
-#[unsafe(no_mangle)]
-unsafe extern "C" fn genius_bench_go_grade_reference(
-    task: *const Task,
-    verification: InputVerification,
-) -> *mut Reply {
-    boundary(|| {
-        let task = unsafe { task.as_ref() }.ok_or(Reply::Invalid("Missing task"))?;
-        let reference = task.reference();
-        let outcome = Outcome {
-            changed_files: reference
-                .edits
-                .iter()
-                .map(|file| file.path.clone())
-                .collect(),
-            verification: verification.verification()?,
-            response: reference.completion.clone(),
-            facts: Vec::new(),
-        };
-        task.grade(&outcome).map(Some).map_err(Reply::Grading)
+        let outcome = input.outcome()?;
+        task.assess_with(&outcome, |_| Ok(correct != 0))
+            .map(|assessment| Some(assessment.scores()))
+            .map_err(|failure| match failure {
+                AssessFailure::Grading(failure) => Reply::Grading(failure),
+                AssessFailure::Check(reply) => reply,
+            })
     })
 }
 
@@ -333,9 +345,17 @@ mod tests {
             prompt: "".into(),
             fixture: (&[][..]).into(),
             edits: (&[][..]).into(),
-            present_path: (&[][..]).into(),
+            predicate_path: (&[][..]).into(),
             allowed_files: (&[][..]).into(),
-            completion: 0,
+            completion: InputValue {
+                tag: 0,
+                text: "".into(),
+            },
+            expected: InputValue {
+                tag: 0,
+                text: "".into(),
+            },
+            criterion: 0,
         };
         let mut task = ptr::dangling_mut();
         unsafe {

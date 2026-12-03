@@ -21,6 +21,7 @@ module GeniusBench
     def self.from_ruby: (value: kernel_input) -> Value
     def get: (path: Array[::String]) -> Value?
     def equal_to?: (other: kernel_input) -> bool
+    def to_ruby: () -> plain
     def ==: (untyped other) -> bool
     def eql?: (untyped other) -> bool
     def hash: () -> Integer
@@ -334,12 +335,27 @@ module GeniusBench
     def detail: () -> String
   end
 
+  type plain = scalar | Array[plain] | Hash[String, plain]
+
+  interface _CheckOutcome
+    def changed_files: () -> Array[String]
+    def verification: () -> Verification
+    def response: () -> plain
+    def facts: () -> Array[[String, plain]]
+  end
+
+  interface _Check
+    def call: (_CheckOutcome) -> bool
+  end
+
+  type task_criterion = Criterion | _Check
+
   class Task
-    def self.new: (id: String, fixture: Array[SourceFile], instruction: Instruction, criterion: Criterion, allowed_files: Array[String], reference: Reference) -> Task
+    def self.new: (id: String, fixture: Array[SourceFile], instruction: Instruction, criterion: task_criterion, allowed_files: Array[String], reference: Reference) -> Task
     def id: () -> String
     def fixture: () -> Array[SourceFile]
     def instruction: () -> Instruction
-    def criterion: () -> Criterion
+    def criterion: () -> task_criterion
     def allowed_files: () -> Array[String]
     def reference: () -> Reference
     def project: () -> Case

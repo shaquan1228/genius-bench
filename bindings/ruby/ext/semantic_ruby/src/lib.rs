@@ -519,6 +519,37 @@ fn boolean(ruby: &Ruby, value: RValue) -> Result<bool, Error> {
     }
 }
 
+fn plain(ruby: &Ruby, value: &core::Value) -> Result<RValue, Error> {
+    Ok(match value {
+        core::Value::Null => ruby.qnil().as_value(),
+        core::Value::Bool(value) => value.into_value_with(ruby),
+        core::Value::Int(value) => ruby.integer_from_i64(*value).as_value(),
+        core::Value::Float(value) => ruby.float_from_f64(*value).as_value(),
+        core::Value::String(value) => string(ruby, value).as_value(),
+        core::Value::List(items) => {
+            let list = ruby.ary_new_capa(items.len());
+            for item in items {
+                list.push(plain(ruby, item)?)?;
+            }
+            list.as_value()
+        }
+        core::Value::Record(fields) => {
+            let record = ruby.hash_new();
+            let mut names = HashSet::new();
+            for (name, item) in fields {
+                if names.insert(name.as_str()) {
+                    record.aset(string(ruby, name), plain(ruby, item)?)?;
+                }
+            }
+            record.as_value()
+        }
+    })
+}
+
+fn value_to_ruby(ruby: &Ruby, this: &Value) -> Result<RValue, Error> {
+    plain(ruby, &this.0)
+}
+
 fn value_from_ruby(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Value>, Error> {
     let (value,): (RValue,) = required(args, &["value"])?;
     Ok(frozen(
@@ -1245,16 +1276,38 @@ fn error_detail(this: RObject) -> Result<RValue, Error> {
 }
 
 #[magnus::wrap(class = "GeniusBench::Task", free_immediately, size)]
-#[derive(Clone)]
-struct Task(core::Task);
-wrapped!(Task, core::Task);
+#[derive(Debug)]
+struct Task(core::Task<Option<core::Criterion>>);
+
+impl PartialEq for Task {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other) || (self.0.criterion().is_some() && self.0 == other.0)
+    }
+}
+
+impl Hash for Task {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        if self.0.criterion().is_some() {
+            self.0.hash(state);
+        } else {
+            std::ptr::hash(self, state);
+        }
+    }
+}
+
+impl Wrapped for Task {
+    type Inner = Self;
+    fn inner(&self) -> &Self {
+        self
+    }
+}
 
 fn task_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Task>, Error> {
     let (id, fixture, instruction, criterion, allowed_files, reference): (
         RValue,
         RValue,
         Obj<Instruction>,
-        Obj<Criterion>,
+        RValue,
         RValue,
         Obj<Reference>,
     ) = required(
@@ -1268,22 +1321,32 @@ fn task_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Task>, Error> {
             "reference",
         ],
     )?;
-    if let core::Criterion::State { predicate } = &criterion.0 {
-        check_predicate_depth(ruby, predicate, 1)?;
-    }
-    core::Task::new(
+    let declared = if let Ok(criterion) = <&Criterion>::try_convert(criterion) {
+        if let core::Criterion::State { predicate } = &criterion.0 {
+            check_predicate_depth(ruby, predicate, 1)?;
+        }
+        Some(criterion.0.clone())
+    } else if criterion.respond_to("call", false)? {
+        None
+    } else {
+        return Err(unexpected(ruby, "a Criterion or a #call check", criterion));
+    };
+    let declaration = core::Task::new(
         text(ruby, id)?,
         objects::<SourceFile>(ruby, fixture)?
             .into_iter()
             .map(|file| file.0)
             .collect(),
         instruction.0.clone(),
-        criterion.0.clone(),
+        declared,
         texts(ruby, allowed_files)?,
         reference.0.clone(),
     )
-    .map(|task| frozen(ruby, Task(task)))
-    .map_err(|failure| validation_error(ruby, failure))
+    .map_err(|failure| validation_error(ruby, failure))?;
+    let task = ruby.obj_wrap(Task(declaration));
+    task.ivar_set("@criterion", criterion)?;
+    task.freeze();
+    Ok(task)
 }
 
 fn task_id(ruby: &Ruby, this: &Task) -> RString {
@@ -1298,8 +1361,8 @@ fn task_instruction(ruby: &Ruby, this: &Task) -> Obj<Instruction> {
     frozen(ruby, Instruction(this.0.instruction().clone()))
 }
 
-fn task_criterion(ruby: &Ruby, this: &Task) -> Obj<Criterion> {
-    frozen(ruby, Criterion(this.0.criterion().clone()))
+fn task_criterion(this: Obj<Task>) -> Result<RValue, Error> {
+    this.ivar_get("@criterion")
 }
 
 fn task_allowed_files(ruby: &Ruby, this: &Task) -> Result<RArray, Error> {
@@ -1320,49 +1383,29 @@ fn task_checks(ruby: &Ruby, this: &Task) -> Option<Obj<Verifier>> {
         .map(|verifier| frozen(ruby, Verifier(verifier.clone())))
 }
 
-fn outcome_argument(args: &[RValue]) -> Result<Obj<Outcome>, Error> {
+fn task_reference_outcome(
+    ruby: &Ruby,
+    this: &Task,
+    verification: Obj<Verification>,
+) -> Result<Obj<Outcome>, Error> {
+    check_value_depth(ruby, &this.0.reference().completion, 1)?;
+    Ok(frozen(
+        ruby,
+        Outcome(this.0.reference_outcome(verification.0.clone())),
+    ))
+}
+
+fn task_assess(ruby: &Ruby, this: Obj<Task>, args: &[RValue]) -> Result<Obj<Assessment>, Error> {
     let (outcome,): (Obj<Outcome>,) = required(args, &["outcome"])?;
-    Ok(outcome)
-}
-
-fn task_assess(ruby: &Ruby, this: &Task, args: &[RValue]) -> Result<Obj<Assessment>, Error> {
-    let outcome = outcome_argument(args)?;
     this.0
-        .assess(&outcome.0)
+        .assess_with(&outcome.0, |_| {
+            boolean(ruby, this.funcall("evaluate", (outcome,))?)
+        })
         .map(|assessment| frozen(ruby, Assessment(assessment)))
-        .map_err(|failure| grading_error(ruby, failure))
-}
-
-fn task_grade(ruby: &Ruby, this: &Task, args: &[RValue]) -> Result<RArray, Error> {
-    let outcome = outcome_argument(args)?;
-    pairs(
-        ruby,
-        this.0
-            .grade(&outcome.0)
-            .map_err(|failure| grading_error(ruby, failure))?,
-    )
-}
-
-fn task_grade_reference(ruby: &Ruby, this: &Task, args: &[RValue]) -> Result<RArray, Error> {
-    let (verification,): (Obj<Verification>,) = required(args, &["verification"])?;
-    let reference = this.0.reference();
-    check_value_depth(ruby, &reference.completion, 1)?;
-    let outcome = core::Outcome {
-        changed_files: reference
-            .edits
-            .iter()
-            .map(|file| file.path.clone())
-            .collect(),
-        verification: verification.0.clone(),
-        response: reference.completion.clone(),
-        facts: vec![],
-    };
-    pairs(
-        ruby,
-        this.0
-            .grade(&outcome)
-            .map_err(|failure| grading_error(ruby, failure))?,
-    )
+        .map_err(|failure| match failure {
+            core::AssessFailure::Grading(failure) => grading_error(ruby, failure),
+            core::AssessFailure::Check(error) => error,
+        })
 }
 
 fn version(ruby: &Ruby) -> RString {
@@ -1392,6 +1435,7 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     value.define_singleton_method("from_ruby", function!(value_from_ruby, -1))?;
     value.define_method("get", method!(value_get, -1))?;
     value.define_method("equal_to?", method!(value_equal_to, -1))?;
+    value.define_method("to_ruby", method!(value_to_ruby, 0))?;
     define_variants!(ruby, value, Value);
 
     let record = module.define_class("Record", object)?;
@@ -1495,8 +1539,7 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     task.define_method("project", method!(task_project, 0))?;
     task.define_method("checks", method!(task_checks, 0))?;
     task.define_method("assess", method!(task_assess, -1))?;
-    task.define_method("grade", method!(task_grade, -1))?;
-    task.define_method("grade_reference", method!(task_grade_reference, -1))?;
+    task.define_private_method("reference_outcome", method!(task_reference_outcome, 1))?;
 
     module.const_set("NESTING_LIMIT", core::NESTING_LIMIT)?;
     module.const_set(
