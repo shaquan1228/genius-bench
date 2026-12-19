@@ -619,3 +619,86 @@ fn assess_with_owns_harness_precedence_and_calls_the_check_only_without_a_declar
         Err(AssessFailure::Grading(_))
     ));
 }
+
+fn nested_value(depth: usize) -> Value {
+    (0..depth).fold(Value::Null, |inner, _| Value::List(vec![inner]))
+}
+
+fn nested_predicate(depth: usize) -> Predicate {
+    (1..depth).fold(Predicate::Present { path: vec![] }, |inner, _| {
+        Predicate::Not {
+            check: Box::new(inner),
+        }
+    })
+}
+
+fn task_issues(criterion: Criterion, completion: Value) -> Vec<String> {
+    match Task::new(
+        "nesting".into(),
+        vec![],
+        Instruction {
+            prompt: "Reply.".into(),
+        },
+        criterion,
+        vec![],
+        Reference {
+            edits: vec![],
+            completion,
+        },
+    ) {
+        Ok(_) => vec![],
+        Err(failure) => failure
+            .issues
+            .into_iter()
+            .map(|issue| issue.field)
+            .collect(),
+    }
+}
+
+fn state(predicate: Predicate) -> Criterion {
+    Criterion::State { predicate }
+}
+
+#[test]
+fn task_declarations_nest_below_the_limit() {
+    let shallow = || state(nested_predicate(NESTING_LIMIT - 1));
+    assert!(task_issues(shallow(), nested_value(NESTING_LIMIT - 1)).is_empty());
+    assert_eq!(
+        task_issues(state(nested_predicate(NESTING_LIMIT)), Value::Null),
+        ["predicate"]
+    );
+    assert_eq!(
+        task_issues(shallow(), nested_value(NESTING_LIMIT)),
+        ["reference.completion"]
+    );
+    let rubric = |depth| Criterion::Answer {
+        rubric: Rubric {
+            expected: vec![("answer".into(), nested_value(depth))],
+            text_rule: None,
+        },
+    };
+    assert!(task_issues(rubric(NESTING_LIMIT - 1), Value::Null).is_empty());
+    assert_eq!(
+        task_issues(rubric(NESTING_LIMIT), Value::Null),
+        ["rubric.expected"]
+    );
+}
+
+#[test]
+fn outcomes_nesting_past_the_limit_are_harness_failures() {
+    let task = state_task();
+    let outcome = |response: Value, fact: Value| Outcome {
+        response,
+        facts: vec![("custom".into(), fact)],
+        ..Outcome::new(vec![], Verification::Passed)
+    };
+    let within = outcome(nested_value(NESTING_LIMIT - 1), Value::Null);
+    assert!(task.assess(&within).is_ok());
+    let expected = GradingFailure::VerificationHarnessError {
+        detail: format!("Outcome nesting exceeds {NESTING_LIMIT} levels"),
+    };
+    let deep_response = outcome(nested_value(NESTING_LIMIT), Value::Null);
+    assert_eq!(task.assess(&deep_response), Err(expected.clone()));
+    let deep_fact = outcome(Value::Null, nested_value(NESTING_LIMIT));
+    assert_eq!(task.grade(&deep_fact), Err(expected));
+}

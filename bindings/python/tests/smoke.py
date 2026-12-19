@@ -3,7 +3,7 @@ import os
 import sys
 from dataclasses import dataclass
 
-import kernel as k
+import genius_bench as k
 
 
 @dataclass(frozen=True)

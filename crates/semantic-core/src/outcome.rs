@@ -1,4 +1,4 @@
-use crate::{GradingFailure, Value};
+use crate::{GradingFailure, Value, support};
 
 /* Outcome: what the harness observed, distinct from claims in a response. The
 verification status stays typed so a harness fault is never an incorrect candidate;
@@ -51,6 +51,19 @@ impl Outcome {
         if let Verification::HarnessError { detail } = &self.verification {
             return Err(GradingFailure::VerificationHarnessError {
                 detail: detail.clone(),
+            });
+        }
+        let deepest = self
+            .facts
+            .iter()
+            .map(|(_, value)| value)
+            .chain([&self.response])
+            .map(Value::nesting_depth)
+            .max()
+            .unwrap_or(0);
+        if !support::nests_within_limit(deepest) {
+            return Err(GradingFailure::VerificationHarnessError {
+                detail: format!("Outcome nesting exceeds {} levels", crate::NESTING_LIMIT),
             });
         }
         Ok(())

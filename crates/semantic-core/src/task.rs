@@ -144,6 +144,13 @@ impl<C: Declares> Task<C> {
             ));
         }
 
+        if !support::nests_within_limit(reference.completion.nesting_depth()) {
+            issues.push(Issue::new(
+                "reference.completion",
+                "Value nesting exceeds limit",
+            ));
+        }
+
         if let Some(declared) = criterion.declaration() {
             declared.validate(&fixture_paths, &mut issues);
         }

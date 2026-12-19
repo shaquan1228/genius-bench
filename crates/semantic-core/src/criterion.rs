@@ -90,6 +90,13 @@ impl Rubric {
         if self.expected.is_empty() && self.text_rule.is_none() {
             issues.push(Issue::new("rubric", "Empty rubric"));
         }
+        let too_deep = self
+            .expected
+            .iter()
+            .any(|(_, value)| !support::nests_within_limit(value.nesting_depth()));
+        if too_deep {
+            issues.push(Issue::new("rubric.expected", "Value nesting exceeds limit"));
+        }
         let Some(rule) = &self.text_rule else {
             return;
         };
@@ -147,7 +154,11 @@ impl Criterion {
                 verifier.validate_configuration(issues);
             }
             Criterion::Answer { rubric } => rubric.validate(issues),
-            Criterion::State { .. } => {}
+            Criterion::State { predicate } => {
+                if !support::nests_within_limit(predicate.nesting_depth()) {
+                    issues.push(Issue::new("predicate", "Predicate nesting exceeds limit"));
+                }
+            }
         }
     }
 
