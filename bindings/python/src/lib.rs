@@ -1325,7 +1325,6 @@ impl _TaskDeclaration {
     }
 
     fn _reference_outcome(&self, verification: Verification) -> PyResult<Outcome> {
-        check_value_depth(&self.0.reference().completion, 1)?;
         Ok(Outcome(self.0.reference_outcome(verification.into())))
     }
 

@@ -8,7 +8,9 @@
 - Rust: the core enforces `NESTING_LIMIT` itself. `Task::new` reports a predicate,
   rubric value, or reference completion nested too deeply as a validation issue,
   and grading an outcome nested too deeply returns a verification harness error.
-  The bindings already rejected these values when converting them.
+  The bindings already rejected these values when converting them, except a
+  deep reference completion, which Python now rejects when the `Task` is built
+  instead of when its reference is graded.
 
 ## 0.1.0
 

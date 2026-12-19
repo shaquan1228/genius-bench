@@ -505,16 +505,15 @@ def test_bounded_generated_observations_and_task_checks():
                 response=response,
                 facts=facts,
             )
-    reference_task = k.Task(
-        id="deep-reference",
-        fixture=[],
-        instruction=k.Instruction(prompt="observe"),
-        criterion=k.Criterion.State(predicate=k.Predicate.Present(path=[])),
-        allowed_files=[],
-        reference=k.Reference(edits=[], completion=observation),
-    )
-    with pytest.raises(ValueError, match="nesting"):
-        reference_task.grade_reference(verification=k.Verification.Unchecked())
+    with pytest.raises(k.ValidationError, match="reference.completion: .*nesting"):
+        k.Task(
+            id="deep-reference",
+            fixture=[],
+            instruction=k.Instruction(prompt="observe"),
+            criterion=k.Criterion.State(predicate=k.Predicate.Present(path=[])),
+            allowed_files=[],
+            reference=k.Reference(edits=[], completion=observation),
+        )
     predicate = k.Predicate.Present(path=[])
     for _ in range(255):
         predicate = k.Predicate.Not(check=predicate)
