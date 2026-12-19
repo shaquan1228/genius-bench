@@ -5,6 +5,10 @@
 - Python: the package now imports as `genius_bench` instead of `kernel`.
   Replace `import kernel` with `import genius_bench`. The distribution name
   `genius-bench-kernel` is unchanged.
+- Rust: the core enforces `NESTING_LIMIT` itself. `Task::new` reports a predicate,
+  rubric value, or reference completion nested too deeply as a validation issue,
+  and grading an outcome nested too deeply returns a verification harness error.
+  The bindings already rejected these values when converting them.
 
 ## 0.1.0
 
