@@ -26,11 +26,11 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: '11.0'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: bash scripts/update_go_module.sh archive
         env:
           PLATFORM: ${{ matrix.platform }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: go-archive-${{ matrix.platform }}
           path: libgenius_bench_go_*.a
@@ -43,10 +43,10 @@ jobs:
       version: ${{ steps.package.outputs.version }}
       object: ${{ steps.package.outputs.object }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: go-archive-*
           path: bindings/go/genius-bench-kernel
@@ -56,7 +56,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: bash scripts/update_go_module.sh package
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: go-module
           path: ${{ runner.temp }}/go.bundle
@@ -72,15 +72,15 @@ jobs:
       VERSION: ${{ needs.module.outputs.version }}
       MODULE_OBJECT: ${{ needs.module.outputs.object }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: bindings/go/genius-bench-kernel/go.mod
           cache: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: go-module
           path: ${{ runner.temp }}
@@ -97,10 +97,10 @@ jobs:
       VERSION: ${{ needs.module.outputs.version }}
       MODULE_OBJECT: ${{ needs.module.outputs.object }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: go-module
           path: ${{ runner.temp }}
@@ -115,10 +115,10 @@ jobs:
     env:
       VERSION: ${{ needs.module.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: bindings/go/genius-bench-kernel/go.mod
           cache: false

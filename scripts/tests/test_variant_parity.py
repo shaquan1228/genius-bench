@@ -21,7 +21,10 @@ def block(text, opening, indent):
 
 
 def core_variants(name):
-    body = block((CORE / SUM_TYPES[name]).read_text(), f"pub enum {name} {{", None)
+    source = re.sub(
+        r"^ *///.*\n", "", (CORE / SUM_TYPES[name]).read_text(), flags=re.MULTILINE
+    )
+    body = block(source, f"pub enum {name} {{", None)
     return {
         variant: re.findall(r"(\w+):", fields or "")
         for variant, fields in re.findall(
@@ -31,7 +34,11 @@ def core_variants(name):
 
 
 def python_variants(name):
-    stub = (ROOT / "bindings/python/python/kernel/__init__.pyi").read_text()
+    stub = re.sub(
+        r'\n[ \t]*"""[\s\S]*?"""(?:\n(?=\n))?',
+        "",
+        (ROOT / "bindings/python/python/genius_bench/__init__.pyi").read_text(),
+    )
     start = stub.index(f"\nclass {name}:\n")
     end = re.compile(r"^\S", re.MULTILINE).search(stub, start + 2).start()
     return {

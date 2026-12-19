@@ -13,7 +13,7 @@ your language's package manager. To try it from this checkout, run the
 | Language | Command | Import |
 | --- | --- | --- |
 | Rust | `cargo add genius-bench-kernel` | `genius_bench_kernel` |
-| Python | `python -m pip install genius-bench-kernel` | `kernel` |
+| Python | `python -m pip install genius-bench-kernel` | `genius_bench` |
 | Ruby | `bundle add genius-bench-kernel` | `require "genius_bench"` |
 | Go | `go get github.com/shaquan1228/genius-bench/bindings/go/genius-bench-kernel` | `bench "github.com/shaquan1228/genius-bench/bindings/go/genius-bench-kernel"` |
 
@@ -63,6 +63,11 @@ an outcome containing the candidate's response, changed files, verification
 status, and observed facts. The core grades in memory. A verifier harness failure
 returns a structured error so the caller can distinguish it from a failed score.
 
+Every grade is two pass or fail scores, `correctness` and `scope`. The core
+gives no partial credit and runs no model-graded judgments: a criterion is
+deterministic, so the same outcome always earns the same scores. Lists,
+records, and predicates nest fewer than 256 levels.
+
 A public case contains the identity, prompt, and public files, including any
 explicitly public tools. The task retains the reference answer, private checks,
 and verifier input. The [Genius eval library](https://github.com/shaquan1228/genius)
@@ -87,5 +92,8 @@ make install-hooks
 tests the Rust core and Go binding, installs a Python wheel built from the
 source distribution, and verifies both the Ruby source gem and host platform
 gem. `make clean` removes build output.
+
+The Rust API is documented in the crate (`cargo doc --open`). Python editors
+show the docstrings in the package's [type declarations](bindings/python/python/genius_bench/__init__.pyi).
 
 See the [contributor rules](CONTRIBUTING.md) and [release notes](CHANGELOG.md).

@@ -8,8 +8,8 @@ use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple};
 use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
 
-pyo3::create_exception!(kernel._native, ValidationError, PyValueError);
-pyo3::create_exception!(kernel._native, GradingError, PyRuntimeError);
+pyo3::create_exception!(genius_bench._native, ValidationError, PyValueError);
+pyo3::create_exception!(genius_bench._native, GradingError, PyRuntimeError);
 
 fn tuple<'py, T: IntoPyObject<'py>>(py: Python<'py>, items: Vec<T>) -> PyResult<Py<PyTuple>> {
     Ok(PyTuple::new(py, items)?.unbind())
@@ -498,7 +498,7 @@ field!(
     |checks, py| named(py, checks, Assessment::from)
 );
 
-#[pyclass(module = "kernel._native", frozen, eq, hash, from_py_object)]
+#[pyclass(module = "genius_bench._native", frozen, eq, hash, from_py_object)]
 #[derive(Clone)]
 enum Value {
     Null {},
@@ -601,7 +601,7 @@ impl Value {
     }
 }
 
-#[pyclass(module = "kernel._native", frozen, eq, hash, from_py_object)]
+#[pyclass(module = "genius_bench._native", frozen, eq, hash, from_py_object)]
 #[derive(Clone)]
 struct Record(Fields);
 
@@ -634,7 +634,7 @@ impl Record {
     }
 }
 
-#[pyclass(module = "kernel._native", frozen, eq, hash, from_py_object)]
+#[pyclass(module = "genius_bench._native", frozen, eq, hash, from_py_object)]
 #[derive(Clone)]
 enum Predicate {
     #[pyo3(constructor = (*, path))]
@@ -744,7 +744,7 @@ impl Predicate {
     }
 }
 
-#[pyclass(module = "kernel._native", frozen, eq, hash, from_py_object)]
+#[pyclass(module = "genius_bench._native", frozen, eq, hash, from_py_object)]
 #[derive(Clone)]
 enum Verification {
     Unchecked {},
@@ -797,7 +797,7 @@ impl Verification {
     }
 }
 
-#[pyclass(module = "kernel._native", frozen, eq, hash, from_py_object)]
+#[pyclass(module = "genius_bench._native", frozen, eq, hash, from_py_object)]
 #[derive(Clone, PartialEq, Hash)]
 struct Outcome(core::Outcome);
 
@@ -855,7 +855,7 @@ impl Outcome {
     }
 }
 
-#[pyclass(module = "kernel._native", frozen, eq, hash, from_py_object)]
+#[pyclass(module = "genius_bench._native", frozen, eq, hash, from_py_object)]
 #[derive(Clone)]
 enum Assessment {
     #[pyo3(constructor = (*, predicate, observation))]
@@ -922,7 +922,7 @@ impl Assessment {
     }
 }
 
-#[pyclass(module = "kernel._native", frozen, eq, hash, from_py_object)]
+#[pyclass(module = "genius_bench._native", frozen, eq, hash, from_py_object)]
 #[derive(Clone, PartialEq, Hash)]
 struct SourceFile(core::File);
 
@@ -946,7 +946,7 @@ impl SourceFile {
     }
 }
 
-#[pyclass(module = "kernel._native", frozen, eq, hash, from_py_object)]
+#[pyclass(module = "genius_bench._native", frozen, eq, hash, from_py_object)]
 #[derive(Clone, PartialEq, Hash)]
 struct Instruction(core::Instruction);
 
@@ -966,7 +966,7 @@ impl Instruction {
     }
 }
 
-#[pyclass(module = "kernel._native", frozen, eq, hash, from_py_object)]
+#[pyclass(module = "genius_bench._native", frozen, eq, hash, from_py_object)]
 #[derive(Clone, PartialEq, Hash)]
 struct Verifier(core::Verifier);
 
@@ -1020,7 +1020,7 @@ impl Verifier {
     }
 }
 
-#[pyclass(module = "kernel._native", frozen, eq, hash, from_py_object)]
+#[pyclass(module = "genius_bench._native", frozen, eq, hash, from_py_object)]
 #[derive(Clone, PartialEq, Hash)]
 struct TextRule(core::TextRule);
 
@@ -1052,7 +1052,7 @@ impl TextRule {
     }
 }
 
-#[pyclass(module = "kernel._native", frozen, eq, hash, from_py_object)]
+#[pyclass(module = "genius_bench._native", frozen, eq, hash, from_py_object)]
 #[derive(Clone, PartialEq, Hash)]
 struct Rubric(core::Rubric);
 
@@ -1089,7 +1089,7 @@ impl Rubric {
     }
 }
 
-#[pyclass(module = "kernel._native", frozen, eq, hash, from_py_object)]
+#[pyclass(module = "genius_bench._native", frozen, eq, hash, from_py_object)]
 #[derive(Clone)]
 enum Criterion {
     #[pyo3(constructor = (*, verifier))]
@@ -1142,7 +1142,7 @@ impl Criterion {
     }
 }
 
-#[pyclass(module = "kernel._native", frozen, eq, hash, from_py_object)]
+#[pyclass(module = "genius_bench._native", frozen, eq, hash, from_py_object)]
 #[derive(Clone, PartialEq, Hash)]
 struct Reference(core::Reference);
 
@@ -1169,7 +1169,7 @@ impl Reference {
     }
 }
 
-#[pyclass(module = "kernel._native", frozen, eq, hash, from_py_object)]
+#[pyclass(module = "genius_bench._native", frozen, eq, hash, from_py_object)]
 #[derive(Clone, PartialEq, Hash)]
 struct Case(core::Case);
 
@@ -1192,7 +1192,7 @@ impl Case {
     }
 }
 
-#[pyclass(module = "kernel._native", frozen, eq, hash, from_py_object)]
+#[pyclass(module = "genius_bench._native", frozen, eq, hash, from_py_object)]
 #[derive(Clone, PartialEq, Hash)]
 struct Issue(core::Issue);
 
@@ -1237,7 +1237,7 @@ fn grading_error(py: Python<'_>, failure: core::GradingFailure) -> PyErr {
 }
 
 #[pyclass(
-    module = "kernel._native",
+    module = "genius_bench._native",
     subclass,
     frozen,
     eq,
@@ -1325,7 +1325,6 @@ impl _TaskDeclaration {
     }
 
     fn _reference_outcome(&self, verification: Verification) -> PyResult<Outcome> {
-        check_value_depth(&self.0.reference().completion, 1)?;
         Ok(Outcome(self.0.reference_outcome(verification.into())))
     }
 
