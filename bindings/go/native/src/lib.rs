@@ -1,6 +1,6 @@
 use genius_bench_kernel::{
-    Criterion, File, GradingFailure, Instruction, Outcome, Predicate, Reference, Scores,
-    Task as CoreTask, ValidationFailure, Value, Verification,
+    AssessFailure, Criterion, File, GradingFailure, Instruction, Outcome, Predicate, Reference,
+    Scores, Task as CoreTask, ValidationFailure, Value, Verification,
 };
 use std::{
     mem::{offset_of, size_of},
@@ -145,7 +145,7 @@ impl InputTask {
             2 => None,
             _ => return Err(Reply::Invalid("Invalid criterion tag")),
         };
-        Task::from_host(id, fixture, instruction, criterion, allowed, reference)
+        Task::new(id, fixture, instruction, criterion, allowed, reference)
             .map_err(Reply::Validation)
     }
 }
@@ -258,9 +258,12 @@ unsafe extern "C" fn genius_bench_go_grade(
         let task = unsafe { task.as_ref() }.ok_or(Reply::Invalid("Missing task"))?;
         let input = unsafe { input.as_ref() }.ok_or(Reply::Invalid("Missing outcome"))?;
         let outcome = input.outcome()?;
-        task.assess_with_result(&outcome, correct != 0)
+        task.assess_with(&outcome, |_| Ok(correct != 0))
             .map(|assessment| Some(assessment.scores()))
-            .map_err(Reply::Grading)
+            .map_err(|failure| match failure {
+                AssessFailure::Grading(failure) => Reply::Grading(failure),
+                AssessFailure::Check(reply) => reply,
+            })
     })
 }
 

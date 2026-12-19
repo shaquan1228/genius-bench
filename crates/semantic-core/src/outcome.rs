@@ -47,7 +47,7 @@ impl Outcome {
         }
     }
 
-    pub fn ensure_gradable(&self) -> Result<(), GradingFailure> {
+    pub(crate) fn ensure_gradable(&self) -> Result<(), GradingFailure> {
         if let Verification::HarnessError { detail } = &self.verification {
             return Err(GradingFailure::VerificationHarnessError {
                 detail: detail.clone(),

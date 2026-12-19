@@ -1,6 +1,6 @@
 use crate::{
-    Assessment, Criterion, File, GradingFailure, Issue, Outcome, Predicate, REQUIRED_SCORES,
-    Scores, ValidationFailure, Value, Verification, Verifier, support,
+    AssessFailure, Assessment, Criterion, File, GradingFailure, Issue, Outcome, Predicate,
+    REQUIRED_SCORES, Scores, ValidationFailure, Value, Verification, Verifier, support,
 };
 
 /* Task: one test specification combining instruction, initial files, a criterion, and a
@@ -44,30 +44,41 @@ pub struct Case {
 }
 
 mod sealed {
-    pub trait Sealed {}
+    pub trait Declares {
+        fn declaration(&self) -> Option<&crate::Criterion>;
+    }
 }
+use sealed::Declares;
 
-pub trait TaskCriterion: sealed::Sealed {
-    fn declaration(&self) -> Option<&Criterion>;
+pub trait TaskCriterion: Declares {
     fn assess(&self, outcome: &Outcome, observation: &Value) -> Assessment;
 }
 
-impl sealed::Sealed for Criterion {}
-impl<F: Fn(&Outcome) -> bool> sealed::Sealed for F {}
-
-impl TaskCriterion for Criterion {
+impl Declares for Criterion {
     fn declaration(&self) -> Option<&Criterion> {
         Some(self)
     }
+}
+
+impl<F: Fn(&Outcome) -> bool> Declares for F {
+    fn declaration(&self) -> Option<&Criterion> {
+        None
+    }
+}
+
+impl Declares for Option<Criterion> {
+    fn declaration(&self) -> Option<&Criterion> {
+        self.as_ref()
+    }
+}
+
+impl TaskCriterion for Criterion {
     fn assess(&self, _: &Outcome, observation: &Value) -> Assessment {
         Assessment::new(self.condition(), observation.clone())
     }
 }
 
 impl<F: Fn(&Outcome) -> bool> TaskCriterion for F {
-    fn declaration(&self) -> Option<&Criterion> {
-        None
-    }
     fn assess(&self, outcome: &Outcome, _: &Value) -> Assessment {
         checked_assessment(self(outcome))
     }
@@ -83,15 +94,14 @@ fn checked_assessment(correct: bool) -> Assessment {
     )
 }
 
-impl<C> Task<C> {
-    fn build(
+impl<C: Declares> Task<C> {
+    pub fn new(
         id: String,
         fixture: Vec<File>,
         instruction: Instruction,
         criterion: C,
         allowed_files: Vec<String>,
         reference: Reference,
-        declaration: impl FnOnce(&C) -> Option<&Criterion>,
     ) -> Result<Self, ValidationFailure> {
         let fixture_paths: Vec<_> = fixture.iter().map(|file| file.path.as_str()).collect();
         let reference_paths: Vec<_> = reference
@@ -134,7 +144,7 @@ impl<C> Task<C> {
             ));
         }
 
-        if let Some(declared) = declaration(&criterion) {
+        if let Some(declared) = criterion.declaration() {
             declared.validate(&fixture_paths, &mut issues);
         }
 
@@ -154,6 +164,16 @@ impl<C> Task<C> {
         })
     }
 
+    pub fn checks(&self) -> Option<&Verifier> {
+        self.criterion.declaration().and_then(Criterion::verifier)
+    }
+
+    pub fn project(&self) -> Case {
+        self.projected_case(self.checks())
+    }
+}
+
+impl<C> Task<C> {
     pub fn id(&self) -> &str {
         &self.id
     }
@@ -222,33 +242,6 @@ impl<C> Task<C> {
 }
 
 impl<C: TaskCriterion> Task<C> {
-    pub fn new(
-        id: String,
-        fixture: Vec<File>,
-        instruction: Instruction,
-        criterion: C,
-        allowed_files: Vec<String>,
-        reference: Reference,
-    ) -> Result<Self, ValidationFailure> {
-        Self::build(
-            id,
-            fixture,
-            instruction,
-            criterion,
-            allowed_files,
-            reference,
-            TaskCriterion::declaration,
-        )
-    }
-
-    pub fn checks(&self) -> Option<&Verifier> {
-        self.criterion.declaration().and_then(Criterion::verifier)
-    }
-
-    pub fn project(&self) -> Case {
-        self.projected_case(self.checks())
-    }
-
     /* Grader: pure logic applying the criterion and the file scope to an observed outcome.
     IO, execution, and presentation remain harness responsibilities.
     https://developers.openai.com/api/docs/guides/graders */
@@ -270,43 +263,16 @@ impl<C: TaskCriterion> Task<C> {
 }
 
 impl Task<Option<Criterion>> {
-    pub fn from_host(
-        id: String,
-        fixture: Vec<File>,
-        instruction: Instruction,
-        criterion: Option<Criterion>,
-        allowed_files: Vec<String>,
-        reference: Reference,
-    ) -> Result<Self, ValidationFailure> {
-        Self::build(
-            id,
-            fixture,
-            instruction,
-            criterion,
-            allowed_files,
-            reference,
-            Option::as_ref,
-        )
-    }
-
-    pub fn checks(&self) -> Option<&Verifier> {
-        self.criterion.as_ref().and_then(Criterion::verifier)
-    }
-
-    pub fn project(&self) -> Case {
-        self.projected_case(self.checks())
-    }
-
-    pub fn assess_with_result(
+    pub fn assess_with<E>(
         &self,
         outcome: &Outcome,
-        correct: bool,
-    ) -> Result<Assessment, GradingFailure> {
-        outcome.ensure_gradable()?;
+        check: impl FnOnce(&Outcome) -> Result<bool, E>,
+    ) -> Result<Assessment, AssessFailure<E>> {
+        outcome.ensure_gradable().map_err(AssessFailure::Grading)?;
         let observation = outcome.observation();
         let correctness = match &self.criterion {
             Some(declared) => declared.assess(outcome, &observation),
-            None => checked_assessment(correct),
+            None => checked_assessment(check(outcome).map_err(AssessFailure::Check)?),
         };
         Ok(self.assessment(observation, correctness))
     }

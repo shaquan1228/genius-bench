@@ -10,7 +10,7 @@ mod value;
 
 pub use assessment::{Assessment, Scores};
 pub use criterion::{Criterion, Rubric, TextRule, Verifier};
-pub use failure::{GradingFailure, Issue, ValidationFailure};
+pub use failure::{AssessFailure, GradingFailure, Issue, ValidationFailure};
 pub use file::File;
 pub use outcome::{Outcome, Verification};
 pub use predicate::Predicate;

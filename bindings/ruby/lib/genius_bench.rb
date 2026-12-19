@@ -21,18 +21,8 @@ module GeniusBench
     private
 
     def evaluate(outcome)
-      facts = outcome.facts.map { |name, value| [name, plain(value)] }
-      @criterion.call(CheckOutcome.new(outcome.changed_files, outcome.verification, plain(outcome.response), facts))
-    end
-
-    def plain(value)
-      case value
-      when Value::Null then nil
-      when Value::List then value.items.map { |item| plain(item) }
-      when Value::Record
-        value.fields.each_with_object({}) { |(name, item), fields| fields[name] = plain(item) unless fields.key?(name) }
-      else value.value
-      end
+      facts = outcome.facts.map { |name, value| [name, value.to_ruby] }
+      @criterion.call(CheckOutcome.new(outcome.changed_files, outcome.verification, outcome.response.to_ruby, facts))
     end
   end
 

@@ -1264,7 +1264,7 @@ impl _TaskDeclaration {
         if let Some(core::Criterion::State { predicate }) = &criterion {
             check_predicate_depth(predicate, 1)?;
         }
-        core::Task::from_host(
+        core::Task::new(
             id,
             fixture.into_iter().map(|file| file.0).collect(),
             instruction.0,
@@ -1335,24 +1335,19 @@ impl _TaskDeclaration {
         outcome: &Bound<'_, Outcome>,
         evaluate: &Bound<'_, PyAny>,
     ) -> PyResult<Assessment> {
-        let correct = if self.0.criterion().is_none() {
-            outcome
-                .borrow()
-                .0
-                .ensure_gradable()
-                .map_err(|error| grading_error(py, error))?;
-            let decision = evaluate.call1((outcome,))?;
-            if !decision.is_instance_of::<PyBool>() {
-                return Err(PyTypeError::new_err("criterion must return bool"));
-            }
-            decision.extract()?
-        } else {
-            false
-        };
         self.0
-            .assess_with_result(&outcome.borrow().0, correct)
+            .assess_with(&outcome.get().0, |_| {
+                let decision = evaluate.call1((outcome,))?;
+                if !decision.is_instance_of::<PyBool>() {
+                    return Err(PyTypeError::new_err("criterion must return bool"));
+                }
+                decision.extract()
+            })
             .map(Assessment::from)
-            .map_err(|error| grading_error(py, error))
+            .map_err(|failure| match failure {
+                core::AssessFailure::Grading(error) => grading_error(py, error),
+                core::AssessFailure::Check(error) => error,
+            })
     }
 }
 
