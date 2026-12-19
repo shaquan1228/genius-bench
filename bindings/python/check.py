@@ -80,8 +80,8 @@ def main():
             "crates/semantic-core/build.rs",
             "crates/semantic-core/src/lib.rs",
             "bindings/python/src/lib.rs",
-            "python/kernel/__init__.pyi",
-            "python/kernel/py.typed",
+            "python/genius_bench/__init__.pyi",
+            "python/genius_bench/py.typed",
         ):
             if not (extracted / expected).is_file():
                 raise RuntimeError(f"Source distribution missing {expected}")

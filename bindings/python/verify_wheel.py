@@ -15,11 +15,11 @@ from support import check_grading_example, run, source_identity  # noqa: E402
 
 def verify(wheel, python, uv, offline, expected_source_hash=None):
     with zipfile.ZipFile(wheel) as archive:
-        for name in ("kernel/__init__.pyi", "kernel/py.typed"):
+        for name in ("genius_bench/__init__.pyi", "genius_bench/py.typed"):
             if name not in archive.namelist():
                 raise RuntimeError(f"Wheel missing {name}")
         if not any(
-            name.startswith("kernel/_native.") and name.endswith((".so", ".pyd"))
+            name.startswith("genius_bench/_native.") and name.endswith((".so", ".pyd"))
             for name in archive.namelist()
         ):
             raise RuntimeError("Wheel missing native extension")
@@ -119,7 +119,14 @@ def verify(wheel, python, uv, offline, expected_source_hash=None):
             env=clean,
         )
         run(
-            [str(installed_python), "-I", "-m", "mypy.stubtest", "kernel", "--concise"],
+            [
+                str(installed_python),
+                "-I",
+                "-m",
+                "mypy.stubtest",
+                "genius_bench",
+                "--concise",
+            ],
             cwd=temporary,
             env=clean,
         )

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Python: the package now imports as `genius_bench` instead of `kernel`.
+  Replace `import kernel` with `import genius_bench`. The distribution name
+  `genius-bench-kernel` is unchanged.
+
 ## 0.1.0
 
 - Go, Python, Ruby, and Rust tasks accept a check: a function in the host

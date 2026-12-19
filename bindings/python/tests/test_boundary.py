@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-import kernel as k
+import genius_bench as k
 
 
 def state_task():
@@ -26,10 +26,12 @@ def state_task():
 
 
 def test_native_identity_and_packaged_types():
-    assert k.Value.__module__ == "kernel._native"
-    assert k.ValidationError.__module__ == "kernel._native"
-    assert k.GradingError.__module__ == "kernel._native"
-    assert importlib.util.find_spec("kernel._native").origin.endswith((".so", ".pyd"))
+    assert k.Value.__module__ == "genius_bench._native"
+    assert k.ValidationError.__module__ == "genius_bench._native"
+    assert k.GradingError.__module__ == "genius_bench._native"
+    assert importlib.util.find_spec("genius_bench._native").origin.endswith(
+        (".so", ".pyd")
+    )
     assert k.version() == version("genius-bench-kernel")
     assert len(k.source_hash()) == 64
     assert k.REQUIRED_SCORES == ("correctness", "scope")
@@ -563,7 +565,7 @@ def test_sum_types_expose_closed_frozen_variants():
         members = variants(base)
         assert {member.__name__ for member in members} == names
         for member in members:
-            assert member.__module__ == "kernel._native"
+            assert member.__module__ == "genius_bench._native"
             assert member.__qualname__ == f"{base.__name__}.{member.__name__}"
             with pytest.raises(TypeError):
                 type("Extended", (member,), {})

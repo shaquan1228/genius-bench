@@ -14,10 +14,10 @@ dev = ["maturin==1.15.0", "pytest==9.1.1", "mypy==2.4.0", "pydantic==2.14.1", "r
 
 [tool.maturin]
 locked = true
-exclude = [{ path = "python/kernel/*.so", format = "sdist" }, { path = "python/kernel/__pycache__/**", format = "sdist" }]
+exclude = [{ path = "python/genius_bench/*.so", format = "sdist" }, { path = "python/genius_bench/__pycache__/**", format = "sdist" }]
 python-source = "python"
-module-name = "kernel._native"
-include = [{ path = "python/kernel/*.pyi", format = ["sdist", "wheel"] }, { path = "python/kernel/py.typed", format = ["sdist", "wheel"] }]
+module-name = "genius_bench._native"
+include = [{ path = "python/genius_bench/*.pyi", format = ["sdist", "wheel"] }, { path = "python/genius_bench/py.typed", format = ["sdist", "wheel"] }]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
