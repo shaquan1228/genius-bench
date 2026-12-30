@@ -40,7 +40,7 @@ Install the repository's Rust toolchain in addition to Go and a C compiler.
 From the Genius Bench checkout, run:
 
 ```sh
-cargo fetch --locked --manifest-path bindings/go/rust/Cargo.toml
+cargo fetch --locked
 make check-go
 ```
 

@@ -24,6 +24,16 @@ makes that core callable from one language, and every binding has two halves:
 - **What users see in a language:** change the package folder and its public API
   declarations, and usually `rust/` as well.
 
+The core, Python, and Go crates share the root Cargo workspace. Ruby has its own,
+because its gem ships a workspace and building it needs Ruby headers. The
+conformance crate has its own so that its JSON library stays out of the shipped
+lockfiles. Only `genius-bench-kernel` is published to crates.io.
+
+The core's files are the map. A type that lives in `criterion.rs` in the core
+lives in `criterion.rs` in the Python and Ruby connectors too. Helpers that
+several types share are in `support.rs`. The Go connector supports fewer types
+and stays in one file.
+
 For Go, the memory layout in [`grade.h`](go/genius-bench-kernel/grade.h) must
 match [`go/rust/src/lib.rs`](go/rust/src/lib.rs).
 
@@ -39,6 +49,17 @@ python3 bindings/go/check.py
 ```
 
 `make check` runs all three and the core tests.
+
+## Tests
+
+Each public class has one test file, named after it: `Rubric` is tested in
+`python/tests/test_rubric.py` and `ruby/spec/rubric_spec.rb`. Functions and
+constants of the package itself are in `test_genius_bench.py` and
+`genius_bench_spec.rb`. Go tests sit beside the package, as Go expects.
+
+Builders for valid objects are in `tests/factories.py` and
+`spec/support/factories.rb`. Behavior that many classes share, such as equality,
+is in `tests/contracts.py` and `spec/support/shared_examples.rb`.
 
 ## Language-specific details
 

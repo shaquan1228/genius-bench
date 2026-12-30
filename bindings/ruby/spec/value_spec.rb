@@ -1,6 +1,54 @@
 # frozen_string_literal: true
 
 RSpec.describe GeniusBench::Value do
+  it_behaves_like "a value object", proc { kernel({"x" => [1, 2.5]}) }
+  it_behaves_like "a sum type", %w[Null Bool Int Float String List Record]
+  it_behaves_like "a class without a public constructor"
+
+  describe "::Null" do
+    subject(:value) { described_class::Null.new }
+
+    it { is_expected.to eq(kernel(nil)) }
+
+    it "deconstructs without fields" do
+      expect(value.deconstruct_keys(nil)).to eq({})
+    end
+  end
+
+  {"Bool" => false, "Int" => 1, "Float" => 0.5, "String" => "x"}.each do |name, scalar|
+    describe "::#{name}" do
+      subject(:value) { described_class.const_get(name).new(value: scalar) }
+
+      it { is_expected.to eq(kernel(scalar)) }
+
+      it "matches its scalar" do
+        value => {value: matched}
+        expect(matched).to eq(scalar)
+      end
+    end
+  end
+
+  describe "::List" do
+    subject(:value) { described_class::List.new(items: [described_class::Int.new(value: 1), 2]) }
+
+    it { is_expected.to eq(kernel([1, 2])) }
+
+    it "matches its items" do
+      value => {items:}
+      expect(items.map(&:value)).to eq([1, 2])
+    end
+  end
+
+  describe "::Record" do
+    subject(:value) { described_class::Record.new(fields: [["x", 1]]) }
+
+    it { is_expected.to eq(kernel({"x" => 1})) }
+
+    it "matches its fields" do
+      value => {fields:}
+      expect(scalars_of(fields)).to eq([["x", 1]])
+    end
+  end
   describe ".from_ruby" do
     context "with scalars" do
       {
@@ -234,7 +282,7 @@ RSpec.describe GeniusBench::Value do
     end
 
     context "with nesting beyond the limit" do
-      let(:deep) { (1..300).reduce(nil) { |inner, _| [inner] } }
+      let(:deep) { nest(nil, 300) { |inner| [inner] } }
 
       it "raises ArgumentError" do
         expect { kernel(deep) }.to raise_error(ArgumentError, /nesting/)
@@ -242,7 +290,7 @@ RSpec.describe GeniusBench::Value do
     end
 
     context "with native values composed to the limit" do
-      let(:deepest) { (1..256).reduce(kernel(nil)) { |inner, _| kernel([inner]) } }
+      let(:deepest) { nest(kernel(nil), 256) }
 
       it "accepts the limit" do
         expect(kernel(deepest)).to be_a(GeniusBench::Value::List)
@@ -258,6 +306,12 @@ RSpec.describe GeniusBench::Value do
     subject { described_class.from_ruby(value: {"list" => [1, 2.5, nil, true, "x"], "record" => {"a" => false}}).to_ruby }
 
     it { is_expected.to eq({"list" => [1, 2.5, nil, true, "x"], "record" => {"a" => false}}) }
+
+    context "when a name repeats" do
+      subject { described_class::Record.new(fields: [["a", 1], ["a", 2]]).to_ruby }
+
+      it { is_expected.to eq({"a" => 1}) }
+    end
   end
 
   describe "#value" do

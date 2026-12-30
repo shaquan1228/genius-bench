@@ -83,7 +83,6 @@ newer, a C compiler, uv, and CPython 3.12. From the repository root, run:
 ```sh
 cargo fetch --locked
 cargo fetch --locked --manifest-path conformance/Cargo.toml
-cargo fetch --locked --manifest-path bindings/go/rust/Cargo.toml
 cargo fetch --locked --manifest-path bindings/ruby/Cargo.toml
 uv sync --project bindings/python --locked --no-install-project --python 3.12
 bundle install --gemfile bindings/ruby/Gemfile

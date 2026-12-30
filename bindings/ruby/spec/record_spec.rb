@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 RSpec.describe GeniusBench::Record do
+  it_behaves_like "a value object", proc { GeniusBench::Record.new(fields: [["x", 1], ["x", 2]]) }
   describe ".new" do
     context "with duplicate names" do
       subject(:record) { described_class.new(fields: [["x", 1], ["x", 2]]) }
@@ -61,7 +62,7 @@ RSpec.describe GeniusBench::Record do
     end
 
     context "with native fields composed to the limit" do
-      let(:deepest) { (1..256).reduce(kernel(nil)) { |inner, _| described_class.new(fields: [["x", inner]]) } }
+      let(:deepest) { nest(kernel(nil), 256) { |inner| described_class.new(fields: [["x", inner]]) } }
 
       it "accepts the limit" do
         expect(kernel(deepest)).to be_a(GeniusBench::Value::Record)
@@ -135,7 +136,7 @@ RSpec.describe GeniusBench::Record do
   describe "#to_kernel_value" do
     subject { described_class.new(fields: [["x", 1]]).to_kernel_value }
 
-    it { is_expected.to be_a(GeniusBench::Value) }
+    it { is_expected.to be_a(GeniusBench::Value::Record) }
 
     it "keeps the fields" do
       expect(scalars_of(subject.fields)).to eq([["x", 1]])

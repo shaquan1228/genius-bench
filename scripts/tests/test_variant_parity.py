@@ -111,6 +111,27 @@ class VariantParityTests(unittest.TestCase):
                         self.assertEqual(python[variant], fields)
 
 
+class LayoutParityTests(unittest.TestCase):
+    """A concept has the same file name in every language."""
+
+    def test_connectors_have_the_core_modules(self):
+        core = {path.name for path in CORE.glob("*.rs")}
+        for language in ("python", "ruby"):
+            with self.subTest(language=language):
+                source = ROOT / f"bindings/{language}/rust/src"
+                self.assertEqual({path.name for path in source.glob("*.rs")}, core)
+
+    def test_every_type_has_its_own_test_file(self):
+        names = {
+            re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
+            for name in core_types() | {"Record"}
+        }
+        python = {path.name for path in (ROOT / "bindings/python/tests").iterdir()}
+        ruby = {path.name for path in (ROOT / "bindings/ruby/spec").iterdir()}
+        self.assertEqual({f"test_{name}.py" for name in names} - python, set())
+        self.assertEqual({f"{name}_spec.rb" for name in names} - ruby, set())
+
+
 class TypeParityTests(unittest.TestCase):
     """Bindings offer the core's public types under one set of names."""
 

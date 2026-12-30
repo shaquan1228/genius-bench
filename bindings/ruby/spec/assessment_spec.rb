@@ -1,14 +1,40 @@
 # frozen_string_literal: true
 
 RSpec.describe GeniusBench::Assessment do
-  let(:rubric) do
-    GeniusBench::Rubric.new(
-      expected: [["answer", kernel(42)]],
-      text_rule: GeniusBench::TextRule.new(field: "reason", min_words: 1, max_words: 5)
-    )
-  end
+  it_behaves_like "a value object", proc { GeniusBench::Assessment.new(predicate: present, observation: 1) }
+  it_behaves_like "a sum type", %w[Check All]
+
+  let(:rubric) { build_rubric(text_rule: build_text_rule) }
   let(:condition) { GeniusBench::Criterion::Answer.new(rubric: rubric).condition }
   let(:observation) { kernel({"response" => {"answer" => 42, "reason" => "six sevens"}}) }
+
+  describe "::Check" do
+    subject(:assessment) { described_class::Check.new(predicate: present(["answer"]), observation: {"answer" => 42}) }
+
+    it { is_expected.to be_a(described_class) }
+
+    it "matches its predicate and observation" do
+      assessment => {predicate:, observation:}
+      expect([predicate, observation]).to eq([present(["answer"]), kernel({"answer" => 42})])
+    end
+  end
+
+  describe "::All" do
+    subject(:assessment) { described_class::All.new(checks: [["answer", check]]) }
+
+    let(:check) { described_class::Check.new(predicate: present(["answer"]), observation: 42) }
+
+    it { is_expected.to be_a(described_class) }
+
+    it "matches its checks" do
+      assessment => {checks:}
+      expect(checks).to eq([["answer", check]])
+    end
+
+    it "scores each named check" do
+      expect(assessment.scores).to eq([["answer", false]])
+    end
+  end
 
   describe ".new" do
     subject(:assessment) { described_class.new(predicate: condition, observation: observation) }

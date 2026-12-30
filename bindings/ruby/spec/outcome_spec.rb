@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
 RSpec.describe GeniusBench::Outcome do
+  it_behaves_like "a value object", proc { build_outcome(response: 1, facts: {state: true}) }
+
   describe ".new" do
     subject(:outcome) do
       build_outcome(changed_files: ["a.txt"], verification: GeniusBench::Verification::Failed.new, response: kernel(1), facts: facts)
     end
 
     let(:facts) { [["extra", kernel(true)]] }
-
-    it { is_expected.to be_frozen }
 
     it "snapshots the changed files" do
       expect(outcome.changed_files).to eq(["a.txt"])
@@ -24,6 +24,16 @@ RSpec.describe GeniusBench::Outcome do
 
     it "exposes the facts" do
       expect(scalars_of(outcome.facts)).to eq([["extra", true]])
+    end
+
+    [
+      GeniusBench::Verification::Unchecked.new, GeniusBench::Verification::Passed.new, GeniusBench::Verification::Failed.new,
+      GeniusBench::Verification::InvalidSubmission.new, GeniusBench::Verification::TimedOut.new,
+      GeniusBench::Verification::HarnessError.new(detail: "worker missing")
+    ].each do |verification|
+      it "keeps a verification that is #{verification.status}" do
+        expect(build_outcome(verification: verification).verification).to eq(verification)
+      end
     end
 
     context "with a verification that is not a Verification", contract: true do
@@ -71,7 +81,7 @@ RSpec.describe GeniusBench::Outcome do
     end
 
     context "with facts nested to the limit" do
-      let(:deepest) { (1..255).reduce(kernel(nil)) { |inner, _| kernel([inner]) } }
+      let(:deepest) { nest(kernel(nil), 255) }
       let(:observation) { build_outcome(response: deepest, facts: [["fact", deepest]]).observation }
 
       it "accepts a response at the limit" do

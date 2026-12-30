@@ -25,6 +25,12 @@ RSpec.describe GeniusBench do
     it { is_expected.to be_frozen }
   end
 
+  describe "NESTING_LIMIT" do
+    subject { described_class::NESTING_LIMIT }
+
+    it { is_expected.to eq(256) }
+  end
+
   describe "$LOADED_FEATURES" do
     subject { $LOADED_FEATURES.grep(/genius_bench_ruby\.(bundle|so)\z/) }
 
@@ -97,20 +103,10 @@ RSpec.describe GeniusBench do
     end
 
     context "with nesting beyond the limit" do
-      let(:deep) { (1..300).reduce(answer.new(nil)) { |inner, _| answer.new(inner) } }
+      let(:deep) { nest(answer.new(nil), 300) { |inner| answer.new(inner) } }
 
       it "raises ArgumentError" do
         expect { described_class.from_struct(value: deep) }.to raise_error(ArgumentError, /nesting/)
-      end
-    end
-  end
-
-  describe "classes without constructors" do
-    [GeniusBench::Value, GeniusBench::Case, GeniusBench::Issue, GeniusBench::Predicate].each do |klass|
-      context "when calling #{klass}.new" do
-        it "raises TypeError" do
-          expect { klass.new }.to raise_error(TypeError, /allocator undefined/)
-        end
       end
     end
   end
