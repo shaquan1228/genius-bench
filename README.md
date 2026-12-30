@@ -96,4 +96,5 @@ gem. `make clean` removes build output.
 The Rust API is documented in the crate (`cargo doc --open`). Python editors
 show the docstrings in the package's [type declarations](bindings/python/src/genius_bench/__init__.pyi).
 
+The [bindings guide](bindings/README.md) maps each language's code.
 See the [contributor rules](CONTRIBUTING.md) and [release notes](CHANGELOG.md).
