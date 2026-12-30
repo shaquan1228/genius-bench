@@ -62,7 +62,8 @@
     keep descriptions short and in the present tense without "should", use
     `expect` syntax with `subject` and `let`, keep isolated examples to one
     expectation, cover valid, edge, and invalid inputs, prefer readable
-    matchers, and mock sparingly.
+    matchers, and mock sparingly. Python tests follow the same structure: a class
+    for each method or context, and one behavior in each test.
 
 12. **Name things by each language's official convention.** Linters enforce the
     identifiers.
