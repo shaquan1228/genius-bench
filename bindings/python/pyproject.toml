@@ -21,3 +21,12 @@ include = [{ path = "python/genius_bench/*.pyi", format = ["sdist", "wheel"] }, 
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff.lint]
+select = ["D"]
+
+[tool.ruff.lint.per-file-ignores]
+"!python/genius_bench/__init__.pyi" = ["D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"

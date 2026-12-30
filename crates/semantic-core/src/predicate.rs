@@ -4,40 +4,63 @@ use crate::{Value, support};
 file edits, structured replies, tool traces, and environment state.
 https://arxiv.org/abs/2307.13854 (WebArena: exact_match, must_include, located state)
 https://arxiv.org/abs/2406.13352 (AgentDojo: utility and security as separate predicates) */
+/// An assertion over an observation. Every criterion compiles to one.
 #[derive(Clone, Debug, PartialEq, Hash)]
 pub enum Predicate {
+    /// Holds when the path exists and is not null.
     Present {
+        /// Record field names from the observation root.
         path: Vec<String>,
     },
+    /// Holds when the value at the path equals `expected`. An integer never equals a float.
     Equals {
+        /// Record field names from the observation root.
         path: Vec<String>,
+        /// The required value.
         expected: Value,
     },
+    /// Holds when the path is a list whose every item is in `allowed`.
     Within {
+        /// Record field names from the observation root.
         path: Vec<String>,
+        /// The permitted items.
         allowed: Vec<Value>,
     },
+    /// Holds when the path is a list containing `item`.
     Contains {
+        /// Record field names from the observation root.
         path: Vec<String>,
+        /// The required item.
         item: Value,
     },
+    /// Holds when the path is a string whose word count is within the bounds.
     Words {
+        /// Record field names from the observation root.
         path: Vec<String>,
+        /// The fewest words allowed.
         min_words: i64,
+        /// The most words allowed.
         max_words: i64,
     },
+    /// Holds when every named check holds.
     All {
+        /// The named checks.
         checks: Vec<(String, Self)>,
     },
+    /// Holds when at least one named check holds.
     Any {
+        /// The named checks.
         checks: Vec<(String, Self)>,
     },
+    /// Holds when the check does not.
     Not {
+        /// The negated check.
         check: Box<Self>,
     },
 }
 
 impl Predicate {
+    /// Returns the path a leaf predicate reads, or `None` for `All`, `Any`, and `Not`.
     pub fn path(&self) -> Option<&[String]> {
         match self {
             Self::Present { path }
@@ -49,6 +72,7 @@ impl Predicate {
         }
     }
 
+    /// Returns the number of predicate levels, counting this one.
     pub fn nesting_depth(&self) -> usize {
         let mut deepest = 0;
         let mut pending = vec![(self, 1)];
@@ -65,6 +89,7 @@ impl Predicate {
         deepest
     }
 
+    /// Returns whether the predicate holds for `observation`.
     pub fn holds(&self, observation: &Value) -> bool {
         match self {
             Self::Present { path } => observation

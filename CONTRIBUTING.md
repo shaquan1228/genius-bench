@@ -43,10 +43,18 @@
    model badges, generated-by-LLM notices, or agent signatures to source,
    documentation, commits, or PRs.
 
-10. **Add no code comments or docstrings.** Preserve only the existing OCaml
-    comments that cite sources for semantic definitions, translating their
-    comment syntax when porting. Put other explanations in documentation,
-    commits, or PRs. Interpreter directives and language attributes remain valid.
+10. **Document the public API, and nothing else.** Give every public item a
+    docstring in its language's standard convention. Rust follows the
+    [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/documentation.html):
+    a one-line summary, then `# Errors` and `# Examples` sections where they
+    apply. Python follows [PEP 257](https://peps.python.org/pep-0257/) with
+    [Google style](https://google.github.io/styleguide/pyguide.html#38-comments-and-docstrings)
+    sections, written in the `.pyi` stubs that editors read. The `missing_docs`
+    lint and Ruff's `D` rules enforce both. The Go and Ruby bindings adopt GoDoc
+    and YARD the next time their public API changes. Keep the existing comments
+    that cite sources for semantic definitions. Add no other comments: put other
+    explanations in documentation, commits, or PRs. Interpreter directives and
+    language attributes remain valid.
 
 11. **Write Ruby specs the Better Specs way.** Follow
     [betterspecs.org](https://www.betterspecs.org/): describe `.class_methods`

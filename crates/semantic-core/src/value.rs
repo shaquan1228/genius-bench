@@ -4,18 +4,27 @@ https://arxiv.org/abs/2406.12045 (tau-bench grades a final database state)
 https://arxiv.org/abs/2307.13854 (WebArena grades answers and located page state) */
 use std::hash::{Hash, Hasher};
 
+/// A JSON-shaped value used for responses, facts, expectations, and observations.
 #[derive(Clone, Debug)]
 pub enum Value {
+    /// No value.
     Null,
+    /// A boolean.
     Bool(bool),
+    /// A signed 64-bit integer, never equal to a float.
     Int(i64),
+    /// A 64-bit float.
     Float(f64),
+    /// A string.
     String(String),
+    /// An ordered list.
     List(Vec<Value>),
+    /// Named fields. When a name repeats, the first field wins.
     Record(Vec<(String, Value)>),
 }
 
 impl Value {
+    /// Creates a list of strings.
     pub fn strings(values: impl IntoIterator<Item = impl Into<String>>) -> Self {
         Self::List(
             values
@@ -25,6 +34,7 @@ impl Value {
         )
     }
 
+    /// Follows record field names from this value, returning `None` when one is missing.
     pub fn get<Segment>(&self, path: &[Segment]) -> Option<&Self>
     where
         Segment: AsRef<str>,
@@ -41,6 +51,7 @@ impl Value {
         Some(current)
     }
 
+    /// Returns how many lists and records nest inside one another, counting this value.
     pub fn nesting_depth(&self) -> usize {
         let mut deepest = 0;
         let mut pending = vec![(self, 0)];
@@ -60,6 +71,7 @@ impl Value {
         deepest
     }
 
+    /// Returns whether two values are equal, comparing records by field name.
     pub fn equal(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Null, Self::Null) => true,

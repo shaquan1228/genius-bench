@@ -48,6 +48,15 @@ def main():
             str(ROOT / "bindings/ruby"),
         ]
     )
+    run(
+        [
+            str(python),
+            "-m",
+            "ruff",
+            "check",
+            str(PACKAGE / "python/genius_bench/__init__.pyi"),
+        ]
+    )
     with tempfile.TemporaryDirectory(prefix="kernel-source-") as directory:
         temporary = Path(directory)
         source = args.sdist

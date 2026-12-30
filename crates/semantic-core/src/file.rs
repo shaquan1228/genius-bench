@@ -1,9 +1,12 @@
 /* Fixture files: immutable initial state, the seed for file and non-file environments.
 https://inspect.aisi.org.uk/datasets.html#sample-files
 https://docs.harborframework.com/tasks/environment */
+/// A named text file.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct File {
+    /// A relative path of ASCII letters, digits, `_`, `-`, and `.`.
     pub path: String,
+    /// The file's text.
     pub contents: String,
 }
 
