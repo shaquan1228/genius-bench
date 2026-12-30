@@ -1,7 +1,5 @@
 from dataclasses import fields, is_dataclass
-from typing import Generic as _Generic
-from typing import NamedTuple, Protocol
-from typing import TypeVar as _TypeVar
+from typing import Generic as _Generic, NamedTuple, Protocol, TypeVar as _TypeVar
 
 from ._native import (
     NESTING_LIMIT,
