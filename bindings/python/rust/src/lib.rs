@@ -8,17 +8,17 @@ mod support;
 mod task;
 mod value;
 
-use crate::assessment::Assessment;
-use crate::criterion::{Criterion, Rubric, TextRule, Verifier};
-use crate::failure::{GradingError, Issue, ValidationError};
-use crate::file::SourceFile;
-use crate::outcome::{Outcome, Verification};
-use crate::predicate::Predicate;
-use crate::support::tuple;
-use crate::task::{Case, Instruction, Reference, Task};
-use crate::value::{Record, Value};
+use assessment::Assessment;
+use criterion::{Criterion, Rubric, TextRule, Verifier};
+use failure::{GradingError, Issue, ValidationError};
+use file::SourceFile;
 use genius_bench_kernel as core;
+use outcome::{Outcome, Verification};
+use predicate::Predicate;
 use pyo3::prelude::*;
+use support::tuple;
+use task::{Case, Instruction, Reference, Task};
+use value::{Record, Value};
 
 #[pyfunction]
 fn version() -> &'static str {

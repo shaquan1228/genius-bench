@@ -1,8 +1,9 @@
+use crate::Value;
 use crate::support::{
     Shape, Variants, define_variants, frozen, identity, missing_variant_field, named, required,
     string, strings, sum_type, text, texts, wrapped,
 };
-use crate::value::{Value, check_value_depth, host_value, named_values};
+use crate::value::{check_value_depth, host_value, named_values};
 use genius_bench_kernel as core;
 use magnus::prelude::*;
 use magnus::typed_data::Obj;

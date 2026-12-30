@@ -1,14 +1,12 @@
-use crate::assessment::Assessment;
-use crate::criterion::{Criterion, Verifier};
 use crate::failure::{grading_error, validation_error};
-use crate::file::{SourceFile, files};
-use crate::outcome::{Outcome, Verification};
+use crate::file::files;
 use crate::predicate::check_predicate_depth;
 use crate::support::{
     Wrapped, boolean, frozen, identity, objects, required, string, strings, text, texts,
     unexpected, wrapped,
 };
-use crate::value::{Value, check_value_depth, host_value};
+use crate::value::{check_value_depth, host_value};
+use crate::{Assessment, Criterion, Outcome, SourceFile, Value, Verification, Verifier};
 use genius_bench_kernel as core;
 use magnus::prelude::*;
 use magnus::typed_data::Obj;

@@ -1,7 +1,7 @@
-use crate::file::SourceFile;
-use crate::predicate::{Pred, Predicate};
+use crate::predicate::Pred;
 use crate::support::{Plain, identity, list, pairs, record, tuple, variant};
-use crate::value::{Value, host_fields, python};
+use crate::value::{host_fields, python};
+use crate::{Predicate, SourceFile, Value};
 use genius_bench_kernel as core;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;

@@ -1,6 +1,7 @@
+use crate::Value;
 use crate::predicate::Pred;
 use crate::support::{Plain, field, identity, named, pairs, tuple, variant};
-use crate::value::{Data, Value, python};
+use crate::value::{Data, python};
 use genius_bench_kernel as core;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;

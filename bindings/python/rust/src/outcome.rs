@@ -1,5 +1,6 @@
+use crate::Value;
 use crate::support::{Plain, identity, list, pairs, record, tuple, variant};
-use crate::value::{Value, check_value_depth, host_fields, host_value, python};
+use crate::value::{check_value_depth, host_fields, host_value, python};
 use genius_bench_kernel as core;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;

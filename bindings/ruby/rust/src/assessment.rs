@@ -1,9 +1,9 @@
-use crate::predicate::Predicate;
 use crate::support::{
     Shape, Variants, define_variants, frozen, identity, missing_variant_field, named, pairs,
     required, sum_type, wrapped,
 };
-use crate::value::{Value, host_value};
+use crate::value::host_value;
+use crate::{Predicate, Value};
 use genius_bench_kernel as core;
 use magnus::prelude::*;
 use magnus::typed_data::Obj;

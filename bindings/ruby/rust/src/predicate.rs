@@ -1,8 +1,9 @@
+use crate::Value;
 use crate::support::{
     Shape, Variants, check_depth, define_variants, frozen, identity, integer,
     missing_variant_field, named, pairs, required, strings, sum_type, texts, wrapped,
 };
-use crate::value::{Value, host_value, host_values, values};
+use crate::value::{host_value, host_values, values};
 use genius_bench_kernel as core;
 use magnus::prelude::*;
 use magnus::{Error, RArray, RModule, Ruby, Value as RValue, method};

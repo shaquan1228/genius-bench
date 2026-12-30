@@ -1,10 +1,10 @@
-use crate::file::{SourceFile, files};
-use crate::predicate::Predicate;
+use crate::file::files;
 use crate::support::{
     Shape, Variants, define_variants, frozen, identity, integer, missing_variant_field, named,
     objects, required, string, strings, sum_type, text, texts, wrapped,
 };
 use crate::value::{host_value, named_values};
+use crate::{Predicate, SourceFile};
 use genius_bench_kernel as core;
 use magnus::prelude::*;
 use magnus::typed_data::Obj;

@@ -1,11 +1,8 @@
-use crate::assessment::Assessment;
-use crate::criterion::{Criterion, Verifier};
 use crate::failure::{grading_error, validation_error};
-use crate::file::SourceFile;
-use crate::outcome::{Outcome, Verification};
 use crate::predicate::check_predicate_depth;
 use crate::support::{Plain, list, record, tuple};
-use crate::value::{Value, host_value, python};
+use crate::value::{host_value, python};
+use crate::{Assessment, Criterion, Outcome, SourceFile, Value, Verification, Verifier};
 use genius_bench_kernel as core;
 use pyo3::exceptions::PyTypeError;
 use pyo3::gc::{PyTraverseError, PyVisit};

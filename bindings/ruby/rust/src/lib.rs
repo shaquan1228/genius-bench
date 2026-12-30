@@ -8,10 +8,16 @@ mod support;
 mod task;
 mod value;
 
-use crate::support::{array, string};
+use assessment::Assessment;
+use criterion::{Criterion, Verifier};
+use file::SourceFile;
 use genius_bench_kernel as core;
 use magnus::prelude::*;
 use magnus::{Error, RString, Ruby, function};
+use outcome::{Outcome, Verification};
+use predicate::Predicate;
+use support::{array, string};
+use value::Value;
 
 fn version(ruby: &Ruby) -> RString {
     string(ruby, core::version())
