@@ -6,6 +6,7 @@ AllCops:
   Exclude:
     - pkg/**/*
     - tmp/**/*
+    - vendor/**/*
 
 Naming:
   Enabled: true
