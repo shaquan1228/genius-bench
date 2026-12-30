@@ -1,4 +1,5 @@
 from collections.abc import Callable, Sequence
+from types import GenericAlias
 from typing import (
     Final,
     Generic,
@@ -879,6 +880,7 @@ class Task(Generic[_TaskCriterion]):
         Raises:
             TypeError: The criterion is a check function.
         """
+    def __class_getitem__(cls, key: object) -> GenericAlias: ...
 
 REQUIRED_SCORES: Final[tuple[str, str]]
 NESTING_LIMIT: Final[int]

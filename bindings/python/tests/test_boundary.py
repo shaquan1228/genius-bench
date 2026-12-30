@@ -1,6 +1,8 @@
+import gc
 import importlib.util
 import struct
 import sys
+import weakref
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
@@ -1019,3 +1021,25 @@ def test_local_check_receives_sequences_as_lists():
         ("correctness", True),
         ("scope", True),
     )
+
+
+def test_task_is_final_and_its_check_is_collectable():
+    class Check:
+        def __call__(self, outcome):
+            return True
+
+    check = Check()
+    check.task = k.Task(
+        id="cycle",
+        fixture=[],
+        instruction=k.Instruction(prompt="observe"),
+        criterion=check,
+        allowed_files=[],
+        reference=k.Reference(edits=[], completion=None),
+    )
+    alive = weakref.ref(check)
+    del check
+    gc.collect()
+    assert alive() is None
+    with pytest.raises(TypeError, match="base type"):
+        type("Subclass", (k.Task,), {})
