@@ -1,6 +1,10 @@
 # frozen_string_literal: true
 
 RSpec.describe GeniusBench::Predicate do
+  it_behaves_like "a value object", proc { GeniusBench::Predicate::Words.new(path: ["t"], min_words: 1, max_words: 2) }
+  it_behaves_like "a sum type", %w[Present Equals Within Contains Words All Any Not]
+  it_behaves_like "a class without a public constructor"
+
   let(:observation) { kernel({"present" => 1, "null" => nil, "list" => [1, "x"], "nested" => {"k" => nil}, "t" => text}) }
   let(:text) { "one two" }
 
@@ -12,6 +16,11 @@ RSpec.describe GeniusBench::Predicate do
 
     it "returns a frozen path" do
       expect(predicate.path).to be_frozen
+    end
+
+    it "matches its path" do
+      predicate => {path:}
+      expect(path).to eq(["present"])
     end
 
     context "when the value is null" do
@@ -61,6 +70,17 @@ RSpec.describe GeniusBench::Predicate do
       expect(predicate.expected).to be_a(GeniusBench::Value::Null)
     end
 
+    it "matches its path and expected value" do
+      predicate => {path:, expected:}
+      expect([path, expected]).to eq([["null"], kernel(nil)])
+    end
+
+    context "with positional arguments", contract: true do
+      it "raises ArgumentError" do
+        expect { described_class::Equals.new(["a"], 1) }.to raise_error(ArgumentError)
+      end
+    end
+
     context "when the path is missing" do
       subject { described_class::Equals.new(path: ["missing"], expected: kernel(nil)) }
 
@@ -84,6 +104,11 @@ RSpec.describe GeniusBench::Predicate do
       expect(predicate.allowed.map(&:value)).to eq([1, "x"])
     end
 
+    it "matches its path and allowed values" do
+      predicate => {path:, allowed:}
+      expect([path, allowed]).to eq([["list"], [kernel(1), kernel("x")]])
+    end
+
     context "with native allowed values" do
       subject { described_class::Within.new(path: ["list"], allowed: [1, "x"]) }
 
@@ -99,6 +124,11 @@ RSpec.describe GeniusBench::Predicate do
 
     it "exposes the item" do
       expect(predicate.item.value).to eq("x")
+    end
+
+    it "matches its path and item" do
+      predicate => {path:, item:}
+      expect([path, item]).to eq([["list"], kernel("x")])
     end
 
     context "when the item differs by numeric type" do
@@ -125,6 +155,11 @@ RSpec.describe GeniusBench::Predicate do
 
     it { is_expected.to be_a(GeniusBench::Predicate::Words).and have_attributes(min_words: 2, max_words: 2) }
     it("holds") { is_expected.to be_holds(observation: observation) }
+
+    it "matches its path and bounds" do
+      predicate => {path:, min_words:, max_words:}
+      expect([path, min_words, max_words]).to eq([["t"], 2, 2])
+    end
 
     context "when the count is below the minimum" do
       subject { described_class::Words.new(path: ["t"], min_words: 3, max_words: 4) }
@@ -197,6 +232,11 @@ RSpec.describe GeniusBench::Predicate do
       expect(predicate.checks.map(&:first)).to eq(%w[one two])
     end
 
+    it "matches its checks" do
+      predicate => {checks: matched}
+      expect(matched).to eq(checks)
+    end
+
     context "without checks" do
       let(:checks) { [] }
 
@@ -236,6 +276,11 @@ RSpec.describe GeniusBench::Predicate do
     it { is_expected.to be_a(GeniusBench::Predicate::Any) }
     it("holds") { is_expected.to be_holds(observation: observation) }
 
+    it "matches its checks" do
+      predicate => {checks: matched}
+      expect(matched).to eq(checks)
+    end
+
     context "without checks" do
       let(:checks) { [] }
 
@@ -252,6 +297,11 @@ RSpec.describe GeniusBench::Predicate do
     it "exposes the negated check" do
       expect(predicate.check).to be_a(GeniusBench::Predicate::Present)
     end
+
+    it "matches its check" do
+      predicate => {check:}
+      expect(check).to eq(present(%w[nested k]))
+    end
   end
 
   %w[Not All Any].each do |operator|
@@ -261,7 +311,7 @@ RSpec.describe GeniusBench::Predicate do
           (operator == "Not") ? described_class::Not.new(check: inner) : described_class.const_get(operator).new(checks: [["x", inner]])
         end
       end
-      let(:deepest) { (1..255).reduce(described_class::Present.new(path: [])) { |inner, _| wrap.call(inner) } }
+      let(:deepest) { nest(present, 255) { |inner| wrap.call(inner) } }
 
       context "when nested to the limit" do
         it "accepts #{GeniusBench::NESTING_LIMIT} levels" do
