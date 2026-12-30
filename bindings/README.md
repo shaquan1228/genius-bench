@@ -24,6 +24,11 @@ makes that core callable from one language, and every binding has two halves:
 - **What users see in a language:** change the package folder and its public API
   declarations, and usually `rust/` as well.
 
+The core, Python, and Go crates share the root Cargo workspace. Ruby has its own,
+because its gem ships a workspace and building it needs Ruby headers. The
+conformance crate has its own so that its JSON library stays out of the shipped
+lockfiles. Only `genius-bench-kernel` is published to crates.io.
+
 The core's files are the map. A type that lives in `criterion.rs` in the core
 lives in `criterion.rs` in the Python and Ruby connectors too. Helpers that
 several types share are in `support.rs`. The Go connector supports fewer types

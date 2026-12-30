@@ -1,6 +1,6 @@
 [workspace]
-members = ["crates/genius-bench-kernel", "bindings/python/rust"]
-exclude = ["bindings/ruby"]
+members = ["crates/genius-bench-kernel", "bindings/go/rust", "bindings/python/rust"]
+exclude = ["bindings/ruby", "conformance"]
 resolver = "3"
 
 [workspace.package]

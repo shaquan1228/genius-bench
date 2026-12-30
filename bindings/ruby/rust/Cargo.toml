@@ -6,6 +6,7 @@ edition = "2024"
 rust-version = "1.85"
 license = "MIT"
 repository = "https://github.com/shaquan1228/genius-bench"
+publish = false
 
 [lib]
 crate-type = ["cdylib"]

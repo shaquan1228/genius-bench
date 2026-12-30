@@ -57,6 +57,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "genius-bench-go"
+version = "0.1.0"
+dependencies = [
+ "genius-bench-kernel",
+]
+
+[[package]]
 name = "genius-bench-kernel"
 version = "0.1.0"
 dependencies = [
