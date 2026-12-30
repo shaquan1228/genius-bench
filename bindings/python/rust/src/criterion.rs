@@ -185,22 +185,6 @@ pub(crate) enum Criterion {
 
 identity!(Criterion, core::Criterion);
 
-impl From<core::Criterion> for Criterion {
-    fn from(criterion: core::Criterion) -> Self {
-        match criterion {
-            core::Criterion::Code { verifier } => Self::Code {
-                verifier: Verifier(verifier),
-            },
-            core::Criterion::Answer { rubric } => Self::Answer {
-                rubric: Rubric(rubric),
-            },
-            core::Criterion::State { predicate } => Self::State {
-                predicate: Pred(predicate),
-            },
-        }
-    }
-}
-
 impl From<Criterion> for core::Criterion {
     fn from(criterion: Criterion) -> Self {
         match criterion {
