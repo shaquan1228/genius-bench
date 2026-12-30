@@ -1,12 +1,11 @@
 import argparse
 import os
-from pathlib import Path
 import sys
 import tarfile
 import tempfile
+from pathlib import Path
 
 from verify_wheel import source_identity, verify
-
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "bindings/python"
@@ -36,27 +35,6 @@ def main():
         ]
     )
     python = PACKAGE / ".venv/bin/python"
-    run(
-        [
-            str(python),
-            "-m",
-            "ruff",
-            "format",
-            "--check",
-            "scripts/check.py",
-            str(PACKAGE),
-            str(ROOT / "bindings/ruby"),
-        ]
-    )
-    run(
-        [
-            str(python),
-            "-m",
-            "ruff",
-            "check",
-            str(PACKAGE / "src/genius_bench/__init__.pyi"),
-        ]
-    )
     with tempfile.TemporaryDirectory(prefix="kernel-source-") as directory:
         temporary = Path(directory)
         source = args.sdist

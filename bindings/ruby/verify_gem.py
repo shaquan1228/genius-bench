@@ -1,11 +1,10 @@
 import argparse
 import os
-from pathlib import Path
 import shutil
 import sys
 import tarfile
 import tempfile
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "bindings/ruby"
@@ -109,6 +108,7 @@ def verify(gem, ruby, bundle, native, expected_source_hash=None):
         )
         clean["KERNEL_SOURCE_HASH"] = expected_source_hash or source_identity()
         clean["KERNEL_COMPILER_FREE"] = "1"
+        clean["CONFORMANCE_CASES"] = str(ROOT / "conformance")
         run([ruby, "spec/smoke.rb"], cwd=temporary, env=clean)
         example = shutil.copy(PACKAGE / "examples/grade_response.rb", temporary)
         check_grading_example([ruby, example], cwd=temporary, env=clean)

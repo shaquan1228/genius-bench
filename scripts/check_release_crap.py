@@ -1,14 +1,14 @@
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import tree_sitter_bash
 from coverage import Coverage
 from radon.complexity import add_inner_blocks, cc_visit
 from radon.visitors import Function
 from tree_sitter import Language, Parser
-import tree_sitter_bash
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_CRAP = 5
@@ -159,7 +159,8 @@ def main():
     with TemporaryDirectory(prefix="release-crap-") as directory:
         python_coverage, shell_coverage = run_tests(Path(directory))
         scores = sorted(
-            [*python_scores(python_coverage), *shell_scores(shell_coverage)], reverse=True
+            [*python_scores(python_coverage), *shell_scores(shell_coverage)],
+            reverse=True,
         )
     maximum = scores[0][0]
     for score, path, line, name in scores:

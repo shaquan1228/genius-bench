@@ -2,30 +2,29 @@ from dataclasses import fields, is_dataclass
 from typing import Generic as _Generic, NamedTuple, Protocol, TypeVar as _TypeVar
 
 from ._native import (
-    _TaskDeclaration,
+    NESTING_LIMIT,
+    REQUIRED_SCORES,
     Assessment,
     Case,
     Criterion,
-    SourceFile,
     GradingError,
     Instruction,
     Issue,
-    NESTING_LIMIT,
     Outcome,
     Predicate,
     Record,
     Reference,
-    REQUIRED_SCORES,
     Rubric,
+    SourceFile,
     TextRule,
     ValidationError,
     Value,
     Verification,
     Verifier,
+    _TaskDeclaration,
     source_hash,
     version,
 )
-
 
 __all__ = [
     "Assessment",

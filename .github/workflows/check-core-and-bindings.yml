@@ -28,6 +28,7 @@ jobs:
           working-directory: bindings/ruby
       - run: rustup show active-toolchain
       - run: cargo fetch --locked
+      - run: cargo fetch --locked --manifest-path conformance/Cargo.toml
       - run: cargo fetch --locked --manifest-path bindings/go/rust/Cargo.toml
       - run: cargo fetch --locked --manifest-path bindings/ruby/Cargo.toml
       - run: uv sync --project bindings/python --locked --no-install-project --python 3.12

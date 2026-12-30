@@ -1,10 +1,9 @@
-from pathlib import Path
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
-
+from pathlib import Path
 
 DRIVER = Path(__file__).resolve().parents[1] / "check.py"
 ZERO = "0" * 40
@@ -148,8 +147,7 @@ class PushGateTests(unittest.TestCase):
         docs = self.git("rev-parse", "HEAD")
         self.git("checkout", "--quiet", "main")
         result = self.push(
-            self.update(docs, ZERO, "docs")
-            + self.update(good, self.base, "working")
+            self.update(docs, ZERO, "docs") + self.update(good, self.base, "working")
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.recorded(), ["good"])

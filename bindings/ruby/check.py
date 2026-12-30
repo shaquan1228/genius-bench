@@ -1,12 +1,11 @@
 import argparse
 import os
-from pathlib import Path
 import shutil
 import sys
 import tomllib
+from pathlib import Path
 
 from verify_gem import source_identity, verify
-
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "bindings/ruby"
@@ -103,6 +102,7 @@ def main():
         env=environment,
     )
     run([args.bundle, "exec", "standardrb"], env=environment)
+    run([args.bundle, "exec", "rubocop"], env=environment)
     run([args.bundle, "exec", "rake", "compile", "spec"], env=environment)
     run([args.bundle, "exec", "rbs", "-I", "sig", "validate"], env=environment)
     run(

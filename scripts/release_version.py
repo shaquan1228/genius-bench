@@ -1,8 +1,7 @@
 import argparse
-from pathlib import Path
 import re
 import tomllib
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 

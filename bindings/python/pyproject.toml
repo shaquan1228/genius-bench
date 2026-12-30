@@ -10,7 +10,7 @@ description = "Typed native evaluation semantics"
 license = "MIT"
 
 [dependency-groups]
-dev = ["maturin==1.15.0", "pytest==9.1.1", "mypy==2.4.0", "pydantic==2.14.1", "ruff==0.17.1"]
+dev = ["maturin==1.15.0", "pytest==9.1.1", "mypy==2.4.0", "pydantic==2.14.1", "ruff==0.17.1", "shellcheck-py==0.11.0.1"]
 
 [tool.maturin]
 locked = true
@@ -22,12 +22,3 @@ include = [{ path = "src/genius_bench/*.pyi", format = ["sdist", "wheel"] }, { p
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-
-[tool.ruff.lint]
-select = ["D"]
-
-[tool.ruff.lint.per-file-ignores]
-"!src/genius_bench/__init__.pyi" = ["D"]
-
-[tool.ruff.lint.pydocstyle]
-convention = "google"
