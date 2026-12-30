@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Python: `Task` can no longer be subclassed. Its type declaration already marked
+  it as final. Its methods, arguments, and results are unchanged.
 - Python: the package now imports as `genius_bench` instead of `kernel`.
   Replace `import kernel` with `import genius_bench`. The distribution name
   `genius-bench-kernel` is unchanged.

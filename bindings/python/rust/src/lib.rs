@@ -3,8 +3,10 @@ use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::{
     PyAttributeError, PyOverflowError, PyRuntimeError, PyTypeError, PyValueError,
 };
+use pyo3::gc::{PyTraverseError, PyVisit};
 use pyo3::prelude::*;
-use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple};
+use pyo3::sync::PyOnceLock;
+use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple, PyType};
 use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
 
@@ -1236,73 +1238,133 @@ fn grading_error(py: Python<'_>, failure: core::GradingFailure) -> PyErr {
     result.err().unwrap_or(error)
 }
 
-#[pyclass(
-    module = "genius_bench._native",
-    subclass,
-    frozen,
-    eq,
-    hash,
-    skip_from_py_object
-)]
-#[derive(PartialEq, Hash)]
-struct _TaskDeclaration(core::Task<Option<core::Criterion>>);
+#[pyclass(module = "genius_bench._native", frozen, eq, hash, generic)]
+struct Task {
+    declaration: core::Task<Option<core::Criterion>>,
+    criterion: Py<PyAny>,
+}
+
+impl PartialEq for Task {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other)
+            || (self.declaration.criterion().is_some() && self.declaration == other.declaration)
+    }
+}
+
+impl Hash for Task {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        if self.declaration.criterion().is_some() {
+            self.declaration.hash(state);
+        } else {
+            std::ptr::hash(self, state);
+        }
+    }
+}
+
+impl Task {
+    fn evaluate(&self, outcome: &Outcome, py: Python<'_>) -> PyResult<bool> {
+        static CHECK_OUTCOME: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+        let facts = outcome
+            .0
+            .facts
+            .iter()
+            .map(|(name, value)| Ok((name, python(py, value)?)))
+            .collect::<PyResult<Vec<_>>>()?;
+        let observed = CHECK_OUTCOME
+            .import(py, "genius_bench", "CheckOutcome")?
+            .call1((
+                outcome.changed_files(py)?,
+                outcome.verification(),
+                python(py, &outcome.0.response)?,
+                tuple(py, facts)?,
+            ))?;
+        let decision = self.criterion.bind(py).call1((observed,))?;
+        if !decision.is_instance_of::<PyBool>() {
+            return Err(PyTypeError::new_err("criterion must return bool"));
+        }
+        decision.extract()
+    }
+}
 
 #[pymethods]
-impl _TaskDeclaration {
+impl Task {
     #[new]
     #[pyo3(signature = (*, id, fixture, instruction, criterion, allowed_files, reference))]
     fn new(
         id: String,
         fixture: Vec<SourceFile>,
         instruction: Instruction,
-        criterion: Option<Criterion>,
+        criterion: Bound<'_, PyAny>,
         allowed_files: Vec<String>,
         reference: Reference,
-        py: Python<'_>,
     ) -> PyResult<Self> {
-        let criterion = criterion.map(core::Criterion::from);
-        if let Some(core::Criterion::State { predicate }) = &criterion {
+        let py = criterion.py();
+        let declared = if let Ok(declared) = criterion.extract::<Criterion>() {
+            Some(core::Criterion::from(declared))
+        } else if criterion.is_callable() && !criterion.is_instance_of::<PyType>() {
+            None
+        } else {
+            return Err(PyTypeError::new_err(
+                "criterion must be a Criterion or a callable",
+            ));
+        };
+        if let Some(core::Criterion::State { predicate }) = &declared {
             check_predicate_depth(predicate, 1)?;
         }
-        core::Task::new(
+        let declaration = core::Task::new(
             id,
             fixture.into_iter().map(|file| file.0).collect(),
             instruction.0,
-            criterion,
+            declared,
             allowed_files,
             reference.0,
         )
-        .map(Self)
-        .map_err(|failure| validation_error(py, failure))
+        .map_err(|failure| validation_error(py, failure))?;
+        Ok(Self {
+            declaration,
+            criterion: criterion.unbind(),
+        })
+    }
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.criterion)
+    }
+    #[getter]
+    fn criterion(&self, py: Python<'_>) -> Py<PyAny> {
+        self.criterion.clone_ref(py)
     }
     #[getter]
     fn id(&self) -> &str {
-        self.0.id()
+        self.declaration.id()
     }
     #[getter]
     fn fixture(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
         tuple(
             py,
-            self.0.fixture().iter().cloned().map(SourceFile).collect(),
+            self.declaration
+                .fixture()
+                .iter()
+                .cloned()
+                .map(SourceFile)
+                .collect(),
         )
     }
     #[getter]
     fn instruction(&self) -> Instruction {
-        Instruction(self.0.instruction().clone())
+        Instruction(self.declaration.instruction().clone())
     }
     #[getter]
     fn allowed_files(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        tuple(py, self.0.allowed_files().to_vec())
+        tuple(py, self.declaration.allowed_files().to_vec())
     }
     #[getter]
     fn reference(&self) -> Reference {
-        Reference(self.0.reference().clone())
+        Reference(self.declaration.reference().clone())
     }
     fn project(&self) -> Case {
-        Case(self.0.project())
+        Case(self.declaration.project())
     }
     fn to_python<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let task = &self.0;
+        let task = &self.declaration;
         let criterion = task
             .criterion()
             .as_ref()
@@ -1321,32 +1383,31 @@ impl _TaskDeclaration {
     }
 
     fn checks(&self) -> Option<Verifier> {
-        self.0.checks().cloned().map(Verifier)
+        self.declaration.checks().cloned().map(Verifier)
     }
 
-    fn _reference_outcome(&self, verification: Verification) -> PyResult<Outcome> {
-        Ok(Outcome(self.0.reference_outcome(verification.into())))
-    }
-
-    fn _assess(
-        &self,
-        py: Python<'_>,
-        outcome: &Bound<'_, Outcome>,
-        evaluate: &Bound<'_, PyAny>,
-    ) -> PyResult<Assessment> {
-        self.0
-            .assess_with(&outcome.get().0, |_| {
-                let decision = evaluate.call1((outcome,))?;
-                if !decision.is_instance_of::<PyBool>() {
-                    return Err(PyTypeError::new_err("criterion must return bool"));
-                }
-                decision.extract()
-            })
+    #[pyo3(signature = (*, outcome))]
+    fn assess(&self, outcome: PyRef<'_, Outcome>) -> PyResult<Assessment> {
+        let py = outcome.py();
+        self.declaration
+            .assess_with(&outcome.0, |_| self.evaluate(&outcome, py))
             .map(Assessment::from)
             .map_err(|failure| match failure {
                 core::AssessFailure::Grading(error) => grading_error(py, error),
                 core::AssessFailure::Check(error) => error,
             })
+    }
+
+    #[pyo3(signature = (*, outcome))]
+    fn grade(&self, outcome: PyRef<'_, Outcome>) -> PyResult<Py<PyTuple>> {
+        let py = outcome.py();
+        self.assess(outcome)?.scores(py)
+    }
+
+    #[pyo3(signature = (*, verification))]
+    fn grade_reference(&self, py: Python<'_>, verification: Verification) -> PyResult<Py<PyTuple>> {
+        let outcome = Outcome(self.declaration.reference_outcome(verification.into()));
+        self.grade(Bound::new(py, outcome)?.borrow())
     }
 }
 
@@ -1377,7 +1438,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Reference>()?;
     module.add_class::<Case>()?;
     module.add_class::<Issue>()?;
-    module.add_class::<_TaskDeclaration>()?;
+    module.add_class::<Task>()?;
     module.add("ValidationError", module.py().get_type::<ValidationError>())?;
     module.add("GradingError", module.py().get_type::<GradingError>())?;
     module.add(

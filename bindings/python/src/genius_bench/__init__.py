@@ -1,5 +1,5 @@
 from dataclasses import fields, is_dataclass
-from typing import Generic as _Generic, NamedTuple, Protocol, TypeVar as _TypeVar
+from typing import NamedTuple, Protocol
 
 from ._native import (
     NESTING_LIMIT,
@@ -16,12 +16,12 @@ from ._native import (
     Reference,
     Rubric,
     SourceFile,
+    Task,
     TextRule,
     ValidationError,
     Value,
     Verification,
     Verifier,
-    _TaskDeclaration,
     source_hash,
     version,
 )
@@ -102,73 +102,6 @@ class CheckOutcome(NamedTuple):
     verification: VerificationVariant
     response: PlainValue
     facts: tuple[tuple[str, PlainValue], ...]
-
-
-_T = _TypeVar("_T", covariant=True)
-
-
-class Task(_TaskDeclaration, _Generic[_T]):
-    __slots__ = ("_criterion",)
-
-    def __new__(cls, *, id, fixture, instruction, criterion, allowed_files, reference):
-        portable = isinstance(criterion, Criterion)
-        if not portable and (not callable(criterion) or isinstance(criterion, type)):
-            raise TypeError("criterion must be a Criterion or a callable")
-        task = super().__new__(
-            cls,
-            id=id,
-            fixture=fixture,
-            instruction=instruction,
-            criterion=criterion if portable else None,
-            allowed_files=allowed_files,
-            reference=reference,
-        )
-        object.__setattr__(task, "_criterion", criterion)
-        return task
-
-    def __setattr__(self, name, value):
-        raise AttributeError("Task is immutable")
-
-    def __delattr__(self, name):
-        raise AttributeError("Task is immutable")
-
-    @property
-    def criterion(self):
-        return self._criterion
-
-    def __eq__(self, other):
-        if not isinstance(other, Task):
-            return NotImplemented
-        if callable(self.criterion) or callable(other.criterion):
-            return self is other
-        return super().__eq__(other)
-
-    def __ne__(self, other):
-        if not isinstance(other, Task):
-            return NotImplemented
-        return not self == other
-
-    def __hash__(self):
-        return object.__hash__(self) if callable(self.criterion) else super().__hash__()
-
-    def _evaluate(self, outcome):
-        return self.criterion(
-            CheckOutcome(
-                outcome.changed_files,
-                outcome.verification,
-                outcome.response.to_python(),
-                tuple((name, value.to_python()) for name, value in outcome.facts),
-            )
-        )
-
-    def assess(self, *, outcome):
-        return self._assess(outcome, self._evaluate)
-
-    def grade(self, *, outcome):
-        return self.assess(outcome=outcome).scores()
-
-    def grade_reference(self, *, verification):
-        return self.grade(outcome=self._reference_outcome(verification))
 
 
 class KernelValue(Protocol):
