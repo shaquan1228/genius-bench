@@ -13,7 +13,7 @@ your language's package manager. To try it from this checkout, run the
 | Language | Command | Import |
 | --- | --- | --- |
 | Rust | `cargo add genius-bench-kernel` | `genius_bench_kernel` |
-| Python | `python -m pip install genius-bench-kernel` | `kernel` |
+| Python | `python -m pip install genius-bench-kernel` | `genius_bench` |
 | Ruby | `bundle add genius-bench-kernel` | `require "genius_bench"` |
 | Go | `go get github.com/shaquan1228/genius-bench/bindings/go/genius-bench-kernel` | `bench "github.com/shaquan1228/genius-bench/bindings/go/genius-bench-kernel"` |
 

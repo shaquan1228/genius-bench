@@ -15,3 +15,7 @@ pub(crate) fn unique<'a>(values: impl IntoIterator<Item = &'a str>) -> bool {
     let mut seen = std::collections::BTreeSet::new();
     values.into_iter().all(|item| seen.insert(item))
 }
+
+pub(crate) fn nests_within_limit(depth: usize) -> bool {
+    depth < crate::NESTING_LIMIT
+}

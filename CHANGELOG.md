@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Python: the package now imports as `genius_bench` instead of `kernel`.
+  Replace `import kernel` with `import genius_bench`. The distribution name
+  `genius-bench-kernel` is unchanged.
+- Rust: the core enforces `NESTING_LIMIT` itself. `Task::new` reports a predicate,
+  rubric value, or reference completion nested too deeply as a validation issue,
+  and grading an outcome nested too deeply returns a verification harness error.
+  The bindings already rejected these values when converting them, except a
+  deep reference completion, which Python now rejects when the `Task` is built
+  instead of when its reference is graded.
+
 ## 0.1.0
 
 - Go, Python, Ruby, and Rust tasks accept a check: a function in the host

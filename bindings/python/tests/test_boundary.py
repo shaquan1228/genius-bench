@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-import kernel as k
+import genius_bench as k
 
 
 def state_task():
@@ -26,10 +26,12 @@ def state_task():
 
 
 def test_native_identity_and_packaged_types():
-    assert k.Value.__module__ == "kernel._native"
-    assert k.ValidationError.__module__ == "kernel._native"
-    assert k.GradingError.__module__ == "kernel._native"
-    assert importlib.util.find_spec("kernel._native").origin.endswith((".so", ".pyd"))
+    assert k.Value.__module__ == "genius_bench._native"
+    assert k.ValidationError.__module__ == "genius_bench._native"
+    assert k.GradingError.__module__ == "genius_bench._native"
+    assert importlib.util.find_spec("genius_bench._native").origin.endswith(
+        (".so", ".pyd")
+    )
     assert k.version() == version("genius-bench-kernel")
     assert len(k.source_hash()) == 64
     assert k.REQUIRED_SCORES == ("correctness", "scope")
@@ -503,16 +505,15 @@ def test_bounded_generated_observations_and_task_checks():
                 response=response,
                 facts=facts,
             )
-    reference_task = k.Task(
-        id="deep-reference",
-        fixture=[],
-        instruction=k.Instruction(prompt="observe"),
-        criterion=k.Criterion.State(predicate=k.Predicate.Present(path=[])),
-        allowed_files=[],
-        reference=k.Reference(edits=[], completion=observation),
-    )
-    with pytest.raises(ValueError, match="nesting"):
-        reference_task.grade_reference(verification=k.Verification.Unchecked())
+    with pytest.raises(k.ValidationError, match="reference.completion: .*nesting"):
+        k.Task(
+            id="deep-reference",
+            fixture=[],
+            instruction=k.Instruction(prompt="observe"),
+            criterion=k.Criterion.State(predicate=k.Predicate.Present(path=[])),
+            allowed_files=[],
+            reference=k.Reference(edits=[], completion=observation),
+        )
     predicate = k.Predicate.Present(path=[])
     for _ in range(255):
         predicate = k.Predicate.Not(check=predicate)
@@ -563,7 +564,7 @@ def test_sum_types_expose_closed_frozen_variants():
         members = variants(base)
         assert {member.__name__ for member in members} == names
         for member in members:
-            assert member.__module__ == "kernel._native"
+            assert member.__module__ == "genius_bench._native"
             assert member.__qualname__ == f"{base.__name__}.{member.__name__}"
             with pytest.raises(TypeError):
                 type("Extended", (member,), {})

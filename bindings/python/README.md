@@ -31,7 +31,7 @@ For “What is six times seven?”, use this criterion with
 dictionary in `Outcome.response`:
 
 ```python
-from kernel import Criterion, Rubric
+from genius_bench import Criterion, Rubric
 
 criterion = Criterion.Answer(rubric=Rubric(expected=[("answer", 42)], text_rule=None))
 ```
@@ -44,8 +44,8 @@ order adapter, pattern matching, and the distinction between missing and null.
 
 `ValidationError` extends `ValueError` with `case_id` and `issues`.
 `GradingError` extends `RuntimeError` and preserves the harness diagnostic.
-The wheel includes [type declarations](python/kernel/__init__.pyi) and
-`py.typed`. `kernel.version()` and `kernel.source_hash()` identify the installed core.
+The wheel includes [type declarations](python/genius_bench/__init__.pyi) and
+`py.typed`. `genius_bench.version()` and `genius_bench.source_hash()` identify the installed core.
 
 ## Building a wheel
 

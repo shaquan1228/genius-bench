@@ -1,4 +1,4 @@
-from kernel import Instruction, Outcome, Task, Value, Verification
+from genius_bench import Instruction, Outcome, Task, Value, Verification
 
 
 def invalid(task: Task, outcome: Outcome) -> None:

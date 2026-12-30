@@ -31,7 +31,7 @@ def core_variants(name):
 
 
 def python_variants(name):
-    stub = (ROOT / "bindings/python/python/kernel/__init__.pyi").read_text()
+    stub = (ROOT / "bindings/python/python/genius_bench/__init__.pyi").read_text()
     start = stub.index(f"\nclass {name}:\n")
     end = re.compile(r"^\S", re.MULTILINE).search(stub, start + 2).start()
     return {

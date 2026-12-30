@@ -1,4 +1,4 @@
-from kernel import (
+from genius_bench import (
     Instruction,
     Outcome,
     Reference,

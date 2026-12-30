@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Literal, assert_never, assert_type
 
-from kernel import (
+from genius_bench import (
     Assessment,
     AssessmentVariant,
     Case,
