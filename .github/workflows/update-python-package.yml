@@ -38,7 +38,7 @@ jobs:
           maturin-version: v1.15.0
           target: ${{ matrix.target }}
           manylinux: ${{ matrix.manylinux }}
-          args: --manifest-path bindings/python/Cargo.toml --release --locked -i python3.12 --out dist
+          args: --manifest-path bindings/python/rust/Cargo.toml --release --locked -i python3.12 --out dist
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: wheel-${{ matrix.label }}
@@ -89,7 +89,7 @@ jobs:
           python-version: '3.12'
       - run: cargo fetch --locked
       - run: uv sync --project bindings/python --locked --no-install-project --python 3.12
-      - run: bindings/python/.venv/bin/maturin sdist --manifest-path bindings/python/Cargo.toml --out dist
+      - run: bindings/python/.venv/bin/maturin sdist --manifest-path bindings/python/rust/Cargo.toml --out dist
       - run: python bindings/python/check.py --sdist dist/*.tar.gz
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

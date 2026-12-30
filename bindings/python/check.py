@@ -54,7 +54,7 @@ def main():
             "-m",
             "ruff",
             "check",
-            str(PACKAGE / "python/genius_bench/__init__.pyi"),
+            str(PACKAGE / "src/genius_bench/__init__.pyi"),
         ]
     )
     with tempfile.TemporaryDirectory(prefix="kernel-source-") as directory:
@@ -68,7 +68,7 @@ def main():
                     "maturin",
                     "sdist",
                     "--manifest-path",
-                    str(PACKAGE / "Cargo.toml"),
+                    str(PACKAGE / "rust/Cargo.toml"),
                     "--out",
                     str(temporary),
                 ]
@@ -86,16 +86,16 @@ def main():
         extracted = next((temporary / "source").iterdir())
         for expected in (
             "Cargo.lock",
-            "crates/semantic-core/build.rs",
-            "crates/semantic-core/src/lib.rs",
-            "bindings/python/src/lib.rs",
-            "python/genius_bench/__init__.pyi",
-            "python/genius_bench/py.typed",
+            "crates/genius-bench-kernel/build.rs",
+            "crates/genius-bench-kernel/src/lib.rs",
+            "bindings/python/rust/src/lib.rs",
+            "src/genius_bench/__init__.pyi",
+            "src/genius_bench/py.typed",
         ):
             if not (extracted / expected).is_file():
                 raise RuntimeError(f"Source distribution missing {expected}")
-        core = ROOT / "crates/semantic-core"
-        packaged_core = extracted / "crates/semantic-core"
+        core = ROOT / "crates/genius-bench-kernel"
+        packaged_core = extracted / "crates/genius-bench-kernel"
         for source in [core / "build.rs", *sorted((core / "src").glob("*.rs"))]:
             relative = source.relative_to(core)
             if source.read_bytes() != (packaged_core / relative).read_bytes():

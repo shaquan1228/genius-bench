@@ -22,7 +22,7 @@ check-release-crap:
 	    python scripts/check_release_crap.py
 
 clean:
-	rm -rf target bindings/go/native/target bindings/ruby/target bindings/ruby/tmp bindings/ruby/pkg bindings/ruby/LICENSE bindings/python/dist
+	rm -rf target bindings/go/rust/target bindings/ruby/target bindings/ruby/tmp bindings/ruby/pkg bindings/ruby/LICENSE bindings/python/dist
 
 install-hooks:
 	git config core.hooksPath .githooks

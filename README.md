@@ -39,7 +39,7 @@ scope false
 | [Go](bindings/go/genius-bench-kernel/examples/grade_response/main.go) | `bench.Check(func(outcome bench.Outcome) bool { return outcome.Response() == "ready" })` | `task.Grade(outcome)` |
 | [Python](bindings/python/examples/grade_response.py) | `lambda outcome: outcome.response == "ready"` | `task.grade(outcome=outcome)` |
 | [Ruby](bindings/ruby/examples/grade_response.rb) | `->(outcome) { outcome.response == "ready" }` | `task.grade(outcome: outcome)` |
-| [Rust](crates/semantic-core/examples/grade_response.rs) | `\|outcome: &Outcome\| outcome.response == "ready"` | `task.grade(&outcome)` |
+| [Rust](crates/genius-bench-kernel/examples/grade_response.rs) | `\|outcome: &Outcome\| outcome.response == "ready"` | `task.grade(&outcome)` |
 
 A check runs in the language that defines it and uses that language's equality.
 The core still scores file scope and rejects a verifier harness failure before
@@ -80,7 +80,7 @@ newer, a C compiler, uv, and CPython 3.12. From the repository root, run:
 
 ```sh
 cargo fetch --locked
-cargo fetch --locked --manifest-path bindings/go/native/Cargo.toml
+cargo fetch --locked --manifest-path bindings/go/rust/Cargo.toml
 cargo fetch --locked --manifest-path bindings/ruby/Cargo.toml
 uv sync --project bindings/python --locked --no-install-project --python 3.12
 bundle install --gemfile bindings/ruby/Gemfile
@@ -94,6 +94,6 @@ source distribution, and verifies both the Ruby source gem and host platform
 gem. `make clean` removes build output.
 
 The Rust API is documented in the crate (`cargo doc --open`). Python editors
-show the docstrings in the package's [type declarations](bindings/python/python/genius_bench/__init__.pyi).
+show the docstrings in the package's [type declarations](bindings/python/src/genius_bench/__init__.pyi).
 
 See the [contributor rules](CONTRIBUTING.md) and [release notes](CHANGELOG.md).

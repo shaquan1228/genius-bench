@@ -19,7 +19,7 @@ def main():
     parser.add_argument("--cargo", default=os.environ.get("CARGO", "cargo"))
     args = parser.parse_args()
     target = (ROOT / os.environ.get("CARGO_TARGET_DIR", "target")).resolve()
-    manifest = ["--manifest-path", str(BINDING / "native/Cargo.toml")]
+    manifest = ["--manifest-path", str(BINDING / "rust/Cargo.toml")]
     build = ["--locked", "--offline", "--target-dir", str(target), *manifest]
     for command in [
         ["fmt", *manifest, "--", "--check"],

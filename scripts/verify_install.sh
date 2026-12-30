@@ -44,7 +44,7 @@ find_package() {
 verify_rust() {
     local repository=$1 version=$2 package=$3
     cargo init --quiet --bin --name kernel-consumer --vcs none
-    cp "$repository/crates/semantic-core/examples/grade_response.rs" src/main.rs
+    cp "$repository/crates/genius-bench-kernel/examples/grade_response.rs" src/main.rs
 
     if [[ -n "$package" ]]; then
         cargo add --path "$package"

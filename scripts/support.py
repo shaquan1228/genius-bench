@@ -26,7 +26,7 @@ def check_grading_example(command, *, cwd=ROOT, env=None):
 
 
 def source_identity(core=None):
-    core = core or ROOT / "crates/semantic-core"
+    core = core or ROOT / "crates/genius-bench-kernel"
     build = (core / "build.rs").read_text()
     names = re.findall(
         r'"([^"]+)"', build.split("pub const SOURCE_INPUTS:")[1].split("];", 1)[0]

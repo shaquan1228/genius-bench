@@ -10,7 +10,7 @@ from verify_gem import source_identity, verify
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "bindings/ruby"
-CORE = "crates/semantic-core"
+CORE = "crates/genius-bench-kernel"
 sys.path.insert(0, str(ROOT / "scripts"))
 from support import run as run_in  # noqa: E402
 
@@ -59,13 +59,11 @@ def check_stage(stage):
     )
     if (stage / "Cargo.toml").read_text() != expected_workspace:
         raise RuntimeError("Unexpected source gem workspace manifest")
-    manifest = tomllib.loads((PACKAGE / "ext/semantic_ruby/Cargo.toml").read_text())
-    staged_manifest = tomllib.loads(
-        (stage / "ext/semantic_ruby/Cargo.toml").read_text()
-    )
+    manifest = tomllib.loads((PACKAGE / "rust/Cargo.toml").read_text())
+    staged_manifest = tomllib.loads((stage / "rust/Cargo.toml").read_text())
     core_path = staged_manifest["dependencies"]["genius-bench-kernel"].pop("path")
     manifest["dependencies"]["genius-bench-kernel"].pop("path")
-    if (stage / "ext/semantic_ruby" / core_path).resolve() != staged_core.resolve():
+    if (stage / "rust" / core_path).resolve() != staged_core.resolve():
         raise RuntimeError("Source gem extension does not depend on the staged core")
     if staged_manifest != manifest:
         raise RuntimeError("Unexpected extension manifest normalization")

@@ -61,4 +61,4 @@ outcome = GeniusBench::Outcome.new(
 raise "Unexpected scores" unless task.grade(outcome: outcome) == [["correctness", true], ["scope", true]]
 raise "Unexpected reference scores" unless task.grade_reference(verification: GeniusBench::Verification::Unchecked.new) == [["correctness", true], ["scope", true]]
 
-puts RUBY_VERSION, $LOADED_FEATURES.grep(/semantic_ruby/).first, GeniusBench.version, GeniusBench.source_hash
+puts RUBY_VERSION, $LOADED_FEATURES.grep(/genius_bench_ruby/).first, GeniusBench.version, GeniusBench.source_hash

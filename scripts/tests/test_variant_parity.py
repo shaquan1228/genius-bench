@@ -4,7 +4,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-CORE = ROOT / "crates/semantic-core/src"
+CORE = ROOT / "crates/genius-bench-kernel/src"
 SUM_TYPES = {
     "Value": "value.rs",
     "Predicate": "predicate.rs",
@@ -37,7 +37,7 @@ def python_variants(name):
     stub = re.sub(
         r'\n[ \t]*"""[\s\S]*?"""(?:\n(?=\n))?',
         "",
-        (ROOT / "bindings/python/python/genius_bench/__init__.pyi").read_text(),
+        (ROOT / "bindings/python/src/genius_bench/__init__.pyi").read_text(),
     )
     start = stub.index(f"\nclass {name}:\n")
     end = re.compile(r"^\S", re.MULTILINE).search(stub, start + 2).start()

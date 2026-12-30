@@ -5,7 +5,7 @@ build_archive() {
     local platform=$1
 
     cargo build --locked --release \
-        --manifest-path bindings/go/native/Cargo.toml \
+        --manifest-path bindings/go/rust/Cargo.toml \
         --target-dir target
     mv target/release/libgenius_bench_go.a "libgenius_bench_go_$platform.a"
 }

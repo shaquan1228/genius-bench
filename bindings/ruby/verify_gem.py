@@ -54,10 +54,10 @@ def verify(gem, ruby, bundle, native, expected_source_hash=None):
         for expected in (
             "Cargo.lock",
             "Cargo.toml",
-            "crates/semantic-core/build.rs",
-            "crates/semantic-core/src/lib.rs",
-            "ext/semantic_ruby/src/lib.rs",
-            "ext/semantic_ruby/extconf.rb",
+            "crates/genius-bench-kernel/build.rs",
+            "crates/genius-bench-kernel/src/lib.rs",
+            "rust/src/lib.rs",
+            "rust/extconf.rb",
             "sig/genius_bench.rbs",
         ):
             if expected not in names:
