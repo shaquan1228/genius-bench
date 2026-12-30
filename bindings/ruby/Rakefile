@@ -6,7 +6,7 @@ require "rb_sys/extensiontask"
 
 ROOT = File.expand_path("../..", __dir__)
 STAGE = "pkg/source"
-CORE = "crates/semantic-core"
+CORE = "crates/genius-bench-kernel"
 
 GEMSPEC = Gem::Specification.load("genius-bench-kernel.gemspec")
 
@@ -14,7 +14,7 @@ file "LICENSE" => "#{ROOT}/LICENSE" do |license|
   FileUtils.cp(license.source, license.name)
 end
 
-RbSys::ExtensionTask.new("semantic-ruby", GEMSPEC) do |ext|
+RbSys::ExtensionTask.new("genius-bench-ruby", GEMSPEC) do |ext|
   ext.lib_dir = "lib/genius_bench"
   ext.cross_compile = true
   ext.cross_platform = %w[arm64-darwin x86_64-linux-gnu]
@@ -37,8 +37,8 @@ task "gem:source" => "LICENSE" do
     "#{STAGE}/Cargo.toml",
     File.read("Cargo.toml") + "\n[workspace.package]" + File.read("#{ROOT}/Cargo.toml").split("[workspace.package]", 2).last
   )
-  manifest = "#{STAGE}/ext/semantic_ruby/Cargo.toml"
-  File.write(manifest, File.read(manifest).sub(%r{path = "(\.\./)+#{CORE}"}o, %(path = "../../#{CORE}")))
+  manifest = "#{STAGE}/rust/Cargo.toml"
+  File.write(manifest, File.read(manifest).sub(%r{path = "(\.\./)+#{CORE}"}o, %(path = "../#{CORE}")))
   Bundler.with_unbundled_env do
     Dir.chdir(STAGE) do
       sh "gem", "build", "genius-bench-kernel.gemspec", "--output", "../genius-bench-kernel-#{GEMSPEC.version}.gem"

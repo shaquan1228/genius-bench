@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/semantic-core", "bindings/python"]
+members = ["crates/genius-bench-kernel", "bindings/python/rust"]
 exclude = ["bindings/ruby"]
 resolver = "3"
 

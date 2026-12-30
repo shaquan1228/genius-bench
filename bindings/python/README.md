@@ -44,14 +44,14 @@ order adapter, pattern matching, and the distinction between missing and null.
 
 `ValidationError` extends `ValueError` with `case_id` and `issues`.
 `GradingError` extends `RuntimeError` and preserves the harness diagnostic.
-The wheel includes [type declarations](python/genius_bench/__init__.pyi) and
+The wheel includes [type declarations](src/genius_bench/__init__.pyi) and
 `py.typed`. `genius_bench.version()` and `genius_bench.source_hash()` identify the installed core.
 
 ## Building a wheel
 
 ```sh
 uv run --project bindings/python maturin build \
-    --manifest-path bindings/python/Cargo.toml --release --locked --out dist
+    --manifest-path bindings/python/rust/Cargo.toml --release --locked --out dist
 ```
 
 For the language comparison and the full build and verification commands, see

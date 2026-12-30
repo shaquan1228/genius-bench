@@ -59,7 +59,7 @@ def check_pushed_tips(tips, cargo):
     for variable in git("rev-parse", "--local-env-vars"):
         environment.pop(variable, None)
     for tip in tips:
-        with tempfile.TemporaryDirectory(prefix="semantic-core-push-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="genius-bench-push-") as temporary:
             directory = Path(temporary)
             snapshot = directory / "repository"
             subprocess.run(
@@ -124,7 +124,7 @@ def check(cargo, uv, python, bundle, ruby):
             )
         except FileNotFoundError as error:
             raise ValueError(f"Ruby executable not found: {ruby}") from error
-    if (ROOT / "bindings/python/Cargo.toml").is_file():
+    if (ROOT / "bindings/python/rust/Cargo.toml").is_file():
         commands.append(
             [
                 sys.executable,

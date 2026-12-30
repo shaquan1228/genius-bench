@@ -26,7 +26,7 @@ RSpec.describe GeniusBench do
   end
 
   describe "$LOADED_FEATURES" do
-    subject { $LOADED_FEATURES.grep(/semantic_ruby\.(bundle|so)\z/) }
+    subject { $LOADED_FEATURES.grep(/genius_bench_ruby\.(bundle|so)\z/) }
 
     it { is_expected.to have_attributes(size: 1) }
   end
