@@ -1,11 +1,10 @@
 import argparse
 import os
-from pathlib import Path
 import shutil
 import sys
 import tempfile
 import zipfile
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "bindings/python"
@@ -51,6 +50,7 @@ def verify(wheel, python, uv, offline, expected_source_hash=None):
         clean["PATH"] = str(empty_path)
         clean["KERNEL_SOURCE_HASH"] = expected_source_hash or source_identity()
         clean["KERNEL_COMPILER_FREE"] = "1"
+        clean["CONFORMANCE_CASES"] = str(ROOT / "conformance")
         clean["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
         run(
             [
@@ -89,6 +89,8 @@ def verify(wheel, python, uv, offline, expected_source_hash=None):
             "maturin",
             "--no-emit-package",
             "ruff",
+            "--no-emit-package",
+            "shellcheck-py",
             "--no-header",
             "--no-annotate",
             "--output-file",

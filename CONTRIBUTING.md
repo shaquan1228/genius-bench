@@ -64,6 +64,27 @@
     expectation, cover valid, edge, and invalid inputs, prefer readable
     matchers, and mock sparingly.
 
+12. **Name things by each language's official convention.** Linters enforce the
+    identifiers.
+
+    | Language | Convention | Enforced by |
+    | --- | --- | --- |
+    | Rust | [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/naming.html) | rustc and clippy |
+    | Python | [PEP 8](https://peps.python.org/pep-0008/#naming-conventions) | Ruff's `N` rules |
+    | Ruby | [Ruby Style Guide](https://rubystyle.guide/#naming-conventions) | RuboCop's `Naming` rules |
+    | Go | [Effective Go](https://go.dev/doc/effective_go#names) | review |
+
+    Name source files in `snake_case`, and packages, crates, and workflows in
+    `kebab-case`. Import names follow the language. Use the core's name for a
+    concept in every binding, with three exceptions: `File`, `ValidationFailure`,
+    and `GradingFailure` are `SourceFile`, `ValidationError`, and `GradingError`.
+
+13. **Add a conformance case when grading or validation changes.** The files in
+    `conformance/` state the expected result once, and every language runs them.
+    The Rust runner is a separate crate there, so the core has no JSON dependency.
+    Put a case in `basic.json` when all four languages support it, and in
+    `full.json` when Go does not.
+
 ## Release preparation
 
 Update the version in `Cargo.toml`, `bindings/python/pyproject.toml`, and

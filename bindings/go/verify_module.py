@@ -1,10 +1,9 @@
 import argparse
 import os
-from pathlib import Path
 import shutil
 import sys
 import tempfile
-
+from pathlib import Path
 
 BINDING = Path(__file__).resolve().parent
 ROOT = BINDING.parents[1]

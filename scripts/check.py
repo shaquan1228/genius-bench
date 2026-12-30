@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 import argparse
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -94,7 +93,16 @@ def check_pushed_tips(tips, cargo):
 def check(cargo, uv, python, bundle, ruby):
     from support import check_grading_example
 
+    tool = [uv, "run", "--project", "bindings/python", "--locked", "--offline"]
+    tool += ["--no-sync"]
+    shell_scripts = sorted(map(str, (ROOT / "scripts").glob("*.sh")))
+    sync = [uv, "sync", "--project", "bindings/python", "--locked", "--offline"]
+    sync += ["--no-install-project", "--python", python]
     commands = [
+        sync,
+        [*tool, "ruff", "format", "--check", "."],
+        [*tool, "ruff", "check", "."],
+        [*tool, "shellcheck", *shell_scripts, ".githooks/pre-push"],
         [sys.executable, "-m", "unittest", "discover", "-s", "scripts/tests"],
         [cargo, "test", "--locked", "--offline", "-p", "genius-bench-kernel"],
         [cargo, "fmt", "--all", "--", "--check"],
@@ -109,6 +117,13 @@ def check(cargo, uv, python, bundle, ruby):
             "-D",
             "warnings",
         ],
+    ]
+    conformance = ["--manifest-path", str(ROOT / "conformance/Cargo.toml")]
+    locked = ["--locked", "--offline", *conformance]
+    commands += [
+        [cargo, "fmt", *conformance, "--", "--check"],
+        [cargo, "clippy", *locked, "--all-targets", "--", "-D", "warnings"],
+        [cargo, "test", *locked],
     ]
     environment = dict(os.environ)
     environment.setdefault("CARGO_BUILD_JOBS", "2")

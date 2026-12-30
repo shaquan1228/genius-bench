@@ -1,0 +1,14 @@
+target-version = "py312"
+
+[lint]
+select = ["B", "D", "E4", "E7", "E9", "F", "I", "N"]
+
+[lint.per-file-ignores]
+"!bindings/python/src/genius_bench/__init__.pyi" = ["D"]
+"bindings/python/tests/typing_invalid.py" = ["B018"]
+
+[lint.isort]
+known-first-party = ["genius_bench", "support"]
+
+[lint.pydocstyle]
+convention = "google"

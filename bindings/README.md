@@ -18,7 +18,8 @@ makes that core callable from one language, and every binding has two halves:
 ## Where to make a change
 
 - **Validation, predicates, grading, or score names:** change the core. The
-  bindings must not reimplement these rules.
+  bindings must not reimplement these rules. Add a case to
+  [`conformance/`](../conformance), which every language runs.
 - **How a value or call crosses into a language:** change that binding's `rust/`.
 - **What users see in a language:** change the package folder and its public API
   declarations, and usually `rust/` as well.

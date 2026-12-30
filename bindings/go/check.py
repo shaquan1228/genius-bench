@@ -1,9 +1,8 @@
 import argparse
 import os
-from pathlib import Path
 import subprocess
 import sys
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BINDING = ROOT / "bindings/go"
@@ -32,6 +31,15 @@ def main():
     search = f'"-L{target / "release"}"'
     environment["CGO_LDFLAGS"] = (
         f"{search} {environment.get('CGO_LDFLAGS', '')}".strip()
+    )
+    unformatted = subprocess.check_output(["gofmt", "-l", "."], cwd=PACKAGE, text=True)
+    if unformatted:
+        raise SystemExit(f"Run gofmt on:\n{unformatted}")
+    subprocess.run(
+        ["go", "vet", "-tags", "genius_bench_source", "./..."],
+        cwd=PACKAGE,
+        env=environment,
+        check=True,
     )
     go_flags = ["-tags", "genius_bench_source", "-a"]
     subprocess.run(

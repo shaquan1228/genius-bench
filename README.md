@@ -49,7 +49,9 @@ For a portable task, declare the criterion instead. The core evaluates it the
 same way in every language:
 
 ```python
-criterion=Criterion.State(predicate=Predicate.Equals(path=["response"], expected="ready"))
+criterion = Criterion.State(
+    predicate=Predicate.Equals(path=["response"], expected="ready")
+)
 ```
 
 Rust, Python, and Ruby support state predicates, answer rubrics, and code
@@ -80,6 +82,7 @@ newer, a C compiler, uv, and CPython 3.12. From the repository root, run:
 
 ```sh
 cargo fetch --locked
+cargo fetch --locked --manifest-path conformance/Cargo.toml
 cargo fetch --locked --manifest-path bindings/go/rust/Cargo.toml
 cargo fetch --locked --manifest-path bindings/ruby/Cargo.toml
 uv sync --project bindings/python --locked --no-install-project --python 3.12
@@ -88,7 +91,8 @@ make check
 make install-hooks
 ```
 
-`make check` runs the four linked examples and checks their output. It also
+`make check` lints the repository, runs the shared [conformance cases](conformance)
+in every language, and runs the four linked examples and checks their output. It also
 tests the Rust core and Go binding, installs a Python wheel built from the
 source distribution, and verifies both the Ruby source gem and host platform
 gem. `make clean` removes build output.

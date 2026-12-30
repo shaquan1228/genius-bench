@@ -1,7 +1,6 @@
-from pathlib import Path
 import re
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CORE = ROOT / "crates/genius-bench-kernel/src"
@@ -12,6 +11,40 @@ SUM_TYPES = {
     "Assessment": "assessment.rs",
     "Criterion": "criterion.rs",
 }
+
+
+BINDING_NAMES = {
+    "File": "SourceFile",
+    "ValidationFailure": "ValidationError",
+    "GradingFailure": "GradingError",
+}
+RUST_ONLY = {"AssessFailure"}
+GO_TYPES = {
+    "Criterion",
+    "GradingError",
+    "Instruction",
+    "Issue",
+    "Outcome",
+    "Predicate",
+    "Reference",
+    "SourceFile",
+    "Task",
+    "ValidationError",
+    "Verification",
+}
+
+
+def declared(pattern, *paths):
+    return {
+        name
+        for path in paths
+        for name in re.findall(pattern, path.read_text(), re.MULTILINE)
+    }
+
+
+def core_types():
+    names = declared(r"^pub (?:struct|enum) (\w+)", *CORE.glob("*.rs"))
+    return {BINDING_NAMES.get(name, name) for name in names - RUST_ONLY}
 
 
 def block(text, opening, indent):
@@ -76,6 +109,26 @@ class VariantParityTests(unittest.TestCase):
                 for variant, fields in core.items():
                     if fields:
                         self.assertEqual(python[variant], fields)
+
+
+class TypeParityTests(unittest.TestCase):
+    """Bindings offer the core's public types under one set of names."""
+
+    def test_python_and_ruby_offer_every_core_type(self):
+        python = declared(
+            r"^class (\w+)",
+            ROOT / "bindings/python/src/genius_bench/__init__.pyi",
+        )
+        ruby = declared(r"^  class (\w+)", ROOT / "bindings/ruby/sig/genius_bench.rbs")
+        self.assertEqual(core_types() - python, set())
+        self.assertEqual(core_types() - ruby, set())
+
+    def test_go_offers_its_documented_subset(self):
+        package = ROOT / "bindings/go/genius-bench-kernel"
+        go = declared(
+            r"^type ([A-Z]\w*)", package / "declarations.go", package / "grade.go"
+        )
+        self.assertEqual(go & core_types(), GO_TYPES)
 
 
 if __name__ == "__main__":

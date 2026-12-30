@@ -1,9 +1,9 @@
-from dataclasses import dataclass
-from importlib.metadata import version
 import importlib.util
-from pathlib import Path
 import struct
 import sys
+from dataclasses import dataclass
+from importlib.metadata import version
+from pathlib import Path
 
 import pytest
 

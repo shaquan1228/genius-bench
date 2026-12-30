@@ -1,0 +1,17 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "genius-bench-conformance"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+publish = false
+
+[[test]]
+name = "core"
+
+[dev-dependencies]
+genius-bench-kernel = { path = "../crates/genius-bench-kernel" }
+serde_json = "=1.0.145"

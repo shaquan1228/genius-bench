@@ -6,7 +6,6 @@ from genius_bench import (
     Verification,
 )
 
-
 task = Task(
     id="response-only",
     fixture=[],

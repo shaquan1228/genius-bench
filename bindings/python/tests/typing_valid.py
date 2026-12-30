@@ -2,15 +2,15 @@ from dataclasses import dataclass
 from typing import Literal, assert_never, assert_type
 
 from genius_bench import (
+    NESTING_LIMIT,
+    REQUIRED_SCORES,
     Assessment,
     AssessmentVariant,
     Case,
     Criterion,
     CriterionVariant,
-    SourceFile,
     Instruction,
     KernelValue,
-    NESTING_LIMIT,
     Outcome,
     PlainValue,
     Predicate,
@@ -18,6 +18,7 @@ from genius_bench import (
     Record,
     Reference,
     Rubric,
+    SourceFile,
     Task,
     TextRule,
     Value,
@@ -26,7 +27,6 @@ from genius_bench import (
     VerificationVariant,
     from_dataclass,
     from_pydantic,
-    REQUIRED_SCORES,
     source_hash,
     version,
 )
