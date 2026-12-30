@@ -1,8 +1,5 @@
-use crate::support::{
-    Shape, Variants, Wrapped, argument_error, array, boolean, check_depth, define_variants, frozen,
-    identity, integer, list, missing_variant_field, named, pairs, required, string, sum_type, text,
-    texts, unexpected, wrapped,
-};
+use crate::support;
+use crate::support::{Shape, Variants, Wrapped, define_variants, identity, sum_type, wrapped};
 use genius_bench_kernel as core;
 use magnus::prelude::*;
 use magnus::rb_sys::AsRawValue;
@@ -19,7 +16,7 @@ pub(crate) fn check_value_depth(
     value: &core::Value,
     depth: usize,
 ) -> Result<(), Error> {
-    check_depth(ruby, depth + value.nesting_depth(), "Kernel value")
+    support::check_depth(ruby, depth + value.nesting_depth(), "Kernel value")
 }
 
 pub(crate) fn convert(
@@ -53,18 +50,19 @@ pub(crate) fn convert(
     if let Some(text) = RString::from_value(value) {
         return Ok(core::Value::String(text.to_string()?));
     }
-    check_depth(ruby, depth + 1, "Kernel value")?;
+    support::check_depth(ruby, depth + 1, "Kernel value")?;
     let address = value.as_raw() as usize;
     if !active.insert(address) {
-        return Err(argument_error(ruby, "Cyclic kernel value".into()));
+        return Err(support::argument_error(ruby, "Cyclic kernel value".into()));
     }
     let result = (|| {
         if RHash::from_value(value).is_some() {
-            let fields = named(ruby, value, |item| convert(ruby, item, active, depth + 1))?;
+            let fields =
+                support::named(ruby, value, |item| convert(ruby, item, active, depth + 1))?;
             let mut names = HashSet::new();
             for (name, _) in &fields {
                 if !names.insert(name) {
-                    return Err(argument_error(
+                    return Err(support::argument_error(
                         ruby,
                         format!("Duplicate record field: {name}"),
                     ));
@@ -81,7 +79,7 @@ pub(crate) fn convert(
             let inner: RValue = value.funcall("to_kernel_value", ())?;
             convert(ruby, inner, active, depth + 1)
         } else {
-            Err(unexpected(ruby, "a kernel value", value))
+            Err(support::unexpected(ruby, "a kernel value", value))
         }
     })();
     active.remove(&address);
@@ -93,14 +91,14 @@ pub(crate) fn host_value(ruby: &Ruby, value: RValue) -> Result<core::Value, Erro
 }
 
 pub(crate) fn host_values(ruby: &Ruby, value: RValue) -> Result<Vec<core::Value>, Error> {
-    let items = list(ruby, value)?;
+    let items = support::list(ruby, value)?;
     (0..items.len())
         .map(|index| host_value(ruby, items.entry(index as isize)?))
         .collect()
 }
 
 fn host_items(ruby: &Ruby, value: RValue) -> Result<Vec<core::Value>, Error> {
-    let items = list(ruby, value)?;
+    let items = support::list(ruby, value)?;
     let mut active = HashSet::new();
     (0..items.len())
         .map(|index| convert(ruby, items.entry(index as isize)?, &mut active, 1))
@@ -109,7 +107,7 @@ fn host_items(ruby: &Ruby, value: RValue) -> Result<Vec<core::Value>, Error> {
 
 fn host_record(ruby: &Ruby, value: RValue) -> Result<Vec<(String, core::Value)>, Error> {
     let mut active = HashSet::new();
-    named(ruby, value, |item| convert(ruby, item, &mut active, 1))
+    support::named(ruby, value, |item| convert(ruby, item, &mut active, 1))
 }
 
 #[derive(Clone)]
@@ -142,14 +140,14 @@ impl Variants for Value {
 
     fn field(&self, ruby: &Ruby, index: usize) -> Result<RValue, Error> {
         if index != 0 {
-            return Err(missing_variant_field(ruby, index));
+            return Err(support::missing_variant_field(ruby, index));
         }
         Ok(match &self.0 {
-            core::Value::Null => return Err(missing_variant_field(ruby, index)),
+            core::Value::Null => return Err(support::missing_variant_field(ruby, index)),
             core::Value::Bool(value) => value.into_value_with(ruby),
             core::Value::Int(value) => ruby.integer_from_i64(*value).as_value(),
             core::Value::Float(value) => ruby.float_from_f64(*value).as_value(),
-            core::Value::String(value) => string(ruby, value).as_value(),
+            core::Value::String(value) => support::string(ruby, value).as_value(),
             core::Value::List(items) => values(ruby, items)?.as_value(),
             core::Value::Record(fields) => named_values(ruby, fields)?.as_value(),
         })
@@ -159,14 +157,14 @@ impl Variants for Value {
         let field = || fields[0];
         Ok(Self(match variant {
             0 => core::Value::Null,
-            1 => core::Value::Bool(boolean(ruby, field())?),
-            2 => core::Value::Int(integer(ruby, field())?),
+            1 => core::Value::Bool(support::boolean(ruby, field())?),
+            2 => core::Value::Int(support::integer(ruby, field())?),
             3 => core::Value::Float(
                 Float::from_value(field())
-                    .ok_or_else(|| unexpected(ruby, "a Float", field()))?
+                    .ok_or_else(|| support::unexpected(ruby, "a Float", field()))?
                     .to_f64(),
             ),
-            4 => core::Value::String(text(ruby, field())?),
+            4 => core::Value::String(support::text(ruby, field())?),
             5 => core::Value::List(host_items(ruby, field())?),
             _ => core::Value::Record(host_record(ruby, field())?),
         }))
@@ -179,7 +177,7 @@ fn plain(ruby: &Ruby, value: &core::Value) -> Result<RValue, Error> {
         core::Value::Bool(value) => value.into_value_with(ruby),
         core::Value::Int(value) => ruby.integer_from_i64(*value).as_value(),
         core::Value::Float(value) => ruby.float_from_f64(*value).as_value(),
-        core::Value::String(value) => string(ruby, value).as_value(),
+        core::Value::String(value) => support::string(ruby, value).as_value(),
         core::Value::List(items) => {
             let list = ruby.ary_new_capa(items.len());
             for item in items {
@@ -192,7 +190,7 @@ fn plain(ruby: &Ruby, value: &core::Value) -> Result<RValue, Error> {
             let mut names = HashSet::new();
             for (name, item) in fields {
                 if names.insert(name.as_str()) {
-                    record.aset(string(ruby, name), plain(ruby, item)?)?;
+                    record.aset(support::string(ruby, name), plain(ruby, item)?)?;
                 }
             }
             record.as_value()
@@ -205,39 +203,41 @@ fn value_to_ruby(ruby: &Ruby, this: &Value) -> Result<RValue, Error> {
 }
 
 fn value_from_ruby(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Value>, Error> {
-    let (value,): (RValue,) = required(args, &["value"])?;
-    Ok(frozen(
+    let (value,): (RValue,) = support::required(args, &["value"])?;
+    Ok(support::frozen(
         ruby,
         Value(convert(ruby, value, &mut HashSet::new(), 0)?),
     ))
 }
 
 pub(crate) fn values(ruby: &Ruby, items: &[core::Value]) -> Result<RArray, Error> {
-    array(
+    support::array(
         ruby,
-        items.iter().map(|item| frozen(ruby, Value(item.clone()))),
+        items
+            .iter()
+            .map(|item| support::frozen(ruby, Value(item.clone()))),
     )
 }
 
 pub(crate) fn named_values(ruby: &Ruby, items: &[(String, core::Value)]) -> Result<RArray, Error> {
-    pairs(
+    support::pairs(
         ruby,
         items
             .iter()
-            .map(|(name, item)| (name.clone(), frozen(ruby, Value(item.clone())))),
+            .map(|(name, item)| (name.clone(), support::frozen(ruby, Value(item.clone())))),
     )
 }
 
 fn value_get(ruby: &Ruby, this: &Value, args: &[RValue]) -> Result<Option<Obj<Value>>, Error> {
-    let (path,): (RValue,) = required(args, &["path"])?;
+    let (path,): (RValue,) = support::required(args, &["path"])?;
     Ok(this
         .0
-        .get(&texts(ruby, path)?)
-        .map(|value| frozen(ruby, Value(value.clone()))))
+        .get(&support::texts(ruby, path)?)
+        .map(|value| support::frozen(ruby, Value(value.clone()))))
 }
 
 fn value_equal_to(ruby: &Ruby, this: &Value, args: &[RValue]) -> Result<bool, Error> {
-    let (other,): (RValue,) = required(args, &["other"])?;
+    let (other,): (RValue,) = support::required(args, &["other"])?;
     Ok(this.0.equal(&host_value(ruby, other)?))
 }
 
@@ -267,9 +267,9 @@ impl Record {
 }
 
 fn record_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Record>, Error> {
-    let (fields,): (RValue,) = required(args, &["fields"])?;
+    let (fields,): (RValue,) = support::required(args, &["fields"])?;
     let fields = host_record(ruby, fields)?;
-    Ok(frozen(ruby, Record(core::Value::Record(fields))))
+    Ok(support::frozen(ruby, Record(core::Value::Record(fields))))
 }
 
 fn record_fields(ruby: &Ruby, this: &Record) -> Result<RArray, Error> {
@@ -277,7 +277,7 @@ fn record_fields(ruby: &Ruby, this: &Record) -> Result<RArray, Error> {
 }
 
 fn record_to_kernel_value(ruby: &Ruby, this: &Record) -> Obj<Value> {
-    frozen(ruby, Value(this.0.clone()))
+    support::frozen(ruby, Value(this.0.clone()))
 }
 
 pub(crate) fn define(ruby: &Ruby, module: RModule) -> Result<(), Error> {

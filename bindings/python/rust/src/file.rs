@@ -1,12 +1,12 @@
-use crate::support::{Plain, record};
-use crate::value::python;
+use crate::support::Plain;
+use crate::{support, value};
 use genius_bench_kernel as core;
 use pyo3::prelude::*;
 use std::hash::Hash;
 
 impl Plain for core::File {
     fn plain(&self) -> core::Value {
-        record([
+        support::record([
             ("path", self.path.plain()),
             ("contents", self.contents.plain()),
         ])
@@ -33,6 +33,6 @@ impl SourceFile {
         &self.0.contents
     }
     fn to_python<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        python(py, &self.0.plain())
+        value::python(py, &self.0.plain())
     }
 }

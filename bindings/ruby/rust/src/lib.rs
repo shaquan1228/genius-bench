@@ -16,15 +16,14 @@ use magnus::prelude::*;
 use magnus::{Error, RString, Ruby, function};
 use outcome::{Outcome, Verification};
 use predicate::Predicate;
-use support::{array, string};
 use value::Value;
 
 fn version(ruby: &Ruby) -> RString {
-    string(ruby, core::version())
+    support::string(ruby, core::version())
 }
 
 fn source_hash(ruby: &Ruby) -> RString {
-    string(ruby, core::source_hash())
+    support::string(ruby, core::source_hash())
 }
 
 #[magnus::init]
@@ -42,9 +41,11 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     module.const_set("NESTING_LIMIT", core::NESTING_LIMIT)?;
     module.const_set(
         "REQUIRED_SCORES",
-        array(
+        support::array(
             ruby,
-            core::REQUIRED_SCORES.iter().map(|name| string(ruby, name)),
+            core::REQUIRED_SCORES
+                .iter()
+                .map(|name| support::string(ruby, name)),
         )?,
     )?;
     module.define_singleton_method("version", function!(version, 0))?;

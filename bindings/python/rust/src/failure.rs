@@ -1,5 +1,5 @@
-use crate::support::{Plain, record, tuple};
-use crate::value::python;
+use crate::support::Plain;
+use crate::{support, value};
 use genius_bench_kernel as core;
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
@@ -10,7 +10,7 @@ pyo3::create_exception!(genius_bench._native, GradingError, PyRuntimeError);
 
 impl Plain for core::Issue {
     fn plain(&self) -> core::Value {
-        record([
+        support::record([
             ("field", self.field.plain()),
             ("message", self.message.plain()),
         ])
@@ -32,7 +32,7 @@ impl Issue {
         &self.0.message
     }
     fn to_python<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        python(py, &self.0.plain())
+        value::python(py, &self.0.plain())
     }
 }
 
@@ -42,7 +42,7 @@ pub(crate) fn validation_error(py: Python<'_>, failure: core::ValidationFailure)
         error.value(py).setattr("case_id", failure.case_id)?;
         error.value(py).setattr(
             "issues",
-            tuple(py, failure.issues.into_iter().map(Issue).collect())?,
+            support::tuple(py, failure.issues.into_iter().map(Issue).collect())?,
         )?;
         Ok(())
     })();

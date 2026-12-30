@@ -1,4 +1,5 @@
-use crate::support::{array, frozen, identity, string, wrapped};
+use crate::support;
+use crate::support::{identity, wrapped};
 use genius_bench_kernel as core;
 use magnus::prelude::*;
 use magnus::value::Lazy;
@@ -21,11 +22,11 @@ struct Issue(pub(crate) core::Issue);
 wrapped!(Issue, core::Issue);
 
 fn issue_field(ruby: &Ruby, this: &Issue) -> RString {
-    string(ruby, &this.0.field)
+    support::string(ruby, &this.0.field)
 }
 
 fn issue_message(ruby: &Ruby, this: &Issue) -> RString {
-    string(ruby, &this.0.message)
+    support::string(ruby, &this.0.message)
 }
 
 pub(crate) fn validation_error(ruby: &Ruby, failure: core::ValidationFailure) -> Error {
@@ -36,16 +37,19 @@ pub(crate) fn validation_error(ruby: &Ruby, failure: core::ValidationFailure) ->
         let object = RObject::try_convert(exception.as_value())?;
         object.ivar_set(
             "@case_id",
-            failure.case_id.as_deref().map(|id| string(ruby, id)),
+            failure
+                .case_id
+                .as_deref()
+                .map(|id| support::string(ruby, id)),
         )?;
         object.ivar_set(
             "@issues",
-            array(
+            support::array(
                 ruby,
                 failure
                     .issues
                     .iter()
-                    .map(|issue| frozen(ruby, Issue(issue.clone()))),
+                    .map(|issue| support::frozen(ruby, Issue(issue.clone()))),
             )?,
         )?;
         Ok(exception.into())
@@ -62,8 +66,8 @@ pub(crate) fn grading_error(ruby: &Ruby, failure: core::GradingFailure) -> Error
     let build = || -> Result<Error, Error> {
         let exception = class.new_instance((message.as_str(),))?;
         let object = RObject::try_convert(exception.as_value())?;
-        object.ivar_set("@failure", string(ruby, failure.kind()))?;
-        object.ivar_set("@detail", string(ruby, detail))?;
+        object.ivar_set("@failure", support::string(ruby, failure.kind()))?;
+        object.ivar_set("@detail", support::string(ruby, detail))?;
         Ok(exception.into())
     };
     match build() {

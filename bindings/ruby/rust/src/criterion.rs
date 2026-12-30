@@ -1,10 +1,5 @@
-use crate::file::files;
-use crate::support::{
-    Shape, Variants, define_variants, frozen, identity, integer, missing_variant_field, named,
-    objects, required, string, strings, sum_type, text, texts, wrapped,
-};
-use crate::value::{host_value, named_values};
-use crate::{Predicate, SourceFile};
+use crate::support::{Shape, Variants, define_variants, identity, sum_type, wrapped};
+use crate::{Predicate, SourceFile, file, support, value};
 use genius_bench_kernel as core;
 use magnus::prelude::*;
 use magnus::typed_data::Obj;
@@ -23,7 +18,7 @@ fn verifier_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Verifier>, Error> {
         RValue,
         RValue,
         RValue,
-    ) = required(
+    ) = support::required(
         args,
         &[
             "inputs",
@@ -34,43 +29,43 @@ fn verifier_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Verifier>, Error> {
             "timeout_seconds",
         ],
     )?;
-    Ok(frozen(
+    Ok(support::frozen(
         ruby,
         Verifier(core::Verifier {
-            inputs: texts(ruby, inputs)?,
-            files: objects::<SourceFile>(ruby, files)?
+            inputs: support::texts(ruby, inputs)?,
+            files: support::objects::<SourceFile>(ruby, files)?
                 .into_iter()
                 .map(|file| file.0)
                 .collect(),
-            tools: objects::<SourceFile>(ruby, tools)?
+            tools: support::objects::<SourceFile>(ruby, tools)?
                 .into_iter()
                 .map(|file| file.0)
                 .collect(),
-            command: texts(ruby, command)?,
-            stdin: text(ruby, stdin)?,
-            timeout_seconds: integer(ruby, timeout_seconds)?,
+            command: support::texts(ruby, command)?,
+            stdin: support::text(ruby, stdin)?,
+            timeout_seconds: support::integer(ruby, timeout_seconds)?,
         }),
     ))
 }
 
 fn verifier_inputs(ruby: &Ruby, this: &Verifier) -> Result<RArray, Error> {
-    strings(ruby, &this.0.inputs)
+    support::strings(ruby, &this.0.inputs)
 }
 
 fn verifier_files(ruby: &Ruby, this: &Verifier) -> Result<RArray, Error> {
-    files(ruby, &this.0.files)
+    file::files(ruby, &this.0.files)
 }
 
 fn verifier_tools(ruby: &Ruby, this: &Verifier) -> Result<RArray, Error> {
-    files(ruby, &this.0.tools)
+    file::files(ruby, &this.0.tools)
 }
 
 fn verifier_command(ruby: &Ruby, this: &Verifier) -> Result<RArray, Error> {
-    strings(ruby, &this.0.command)
+    support::strings(ruby, &this.0.command)
 }
 
 fn verifier_stdin(ruby: &Ruby, this: &Verifier) -> RString {
-    string(ruby, &this.0.stdin)
+    support::string(ruby, &this.0.stdin)
 }
 
 fn verifier_timeout_seconds(this: &Verifier) -> i64 {
@@ -84,19 +79,19 @@ wrapped!(TextRule, core::TextRule);
 
 fn text_rule_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<TextRule>, Error> {
     let (field, min_words, max_words): (RValue, RValue, RValue) =
-        required(args, &["field", "min_words", "max_words"])?;
-    Ok(frozen(
+        support::required(args, &["field", "min_words", "max_words"])?;
+    Ok(support::frozen(
         ruby,
         TextRule(core::TextRule {
-            field: text(ruby, field)?,
-            min_words: integer(ruby, min_words)?,
-            max_words: integer(ruby, max_words)?,
+            field: support::text(ruby, field)?,
+            min_words: support::integer(ruby, min_words)?,
+            max_words: support::integer(ruby, max_words)?,
         }),
     ))
 }
 
 fn text_rule_field(ruby: &Ruby, this: &TextRule) -> RString {
-    string(ruby, &this.0.field)
+    support::string(ruby, &this.0.field)
 }
 
 fn text_rule_min_words(this: &TextRule) -> i64 {
@@ -114,9 +109,9 @@ wrapped!(Rubric, core::Rubric);
 
 fn rubric_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Rubric>, Error> {
     let (expected, text_rule): (RValue, Option<Obj<TextRule>>) =
-        required(args, &["expected", "text_rule"])?;
-    let expected = named(ruby, expected, |item| host_value(ruby, item))?;
-    Ok(frozen(
+        support::required(args, &["expected", "text_rule"])?;
+    let expected = support::named(ruby, expected, |item| value::host_value(ruby, item))?;
+    Ok(support::frozen(
         ruby,
         Rubric(core::Rubric {
             expected,
@@ -126,14 +121,14 @@ fn rubric_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Rubric>, Error> {
 }
 
 fn rubric_expected(ruby: &Ruby, this: &Rubric) -> Result<RArray, Error> {
-    named_values(ruby, &this.0.expected)
+    value::named_values(ruby, &this.0.expected)
 }
 
 fn rubric_text_rule(ruby: &Ruby, this: &Rubric) -> Option<Obj<TextRule>> {
     this.0
         .text_rule
         .clone()
-        .map(|rule| frozen(ruby, TextRule(rule)))
+        .map(|rule| support::frozen(ruby, TextRule(rule)))
 }
 
 #[derive(Clone)]
@@ -159,15 +154,15 @@ impl Variants for Criterion {
     fn field(&self, ruby: &Ruby, index: usize) -> Result<RValue, Error> {
         Ok(match (&self.0, index) {
             (core::Criterion::Code { verifier }, 0) => {
-                frozen(ruby, Verifier(verifier.clone())).as_value()
+                support::frozen(ruby, Verifier(verifier.clone())).as_value()
             }
             (core::Criterion::Answer { rubric }, 0) => {
-                frozen(ruby, Rubric(rubric.clone())).as_value()
+                support::frozen(ruby, Rubric(rubric.clone())).as_value()
             }
             (core::Criterion::State { predicate }, 0) => {
-                frozen(ruby, Predicate(predicate.clone())).as_value()
+                support::frozen(ruby, Predicate(predicate.clone())).as_value()
             }
-            _ => return Err(missing_variant_field(ruby, index)),
+            _ => return Err(support::missing_variant_field(ruby, index)),
         })
     }
 
@@ -187,7 +182,7 @@ impl Variants for Criterion {
 }
 
 fn criterion_condition(ruby: &Ruby, this: &Criterion) -> Obj<Predicate> {
-    frozen(ruby, Predicate(this.0.condition()))
+    support::frozen(ruby, Predicate(this.0.condition()))
 }
 
 pub(crate) fn define(ruby: &Ruby, module: RModule) -> Result<(), Error> {

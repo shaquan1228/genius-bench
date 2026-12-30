@@ -1,7 +1,7 @@
-use crate::Value;
 use crate::predicate::Pred;
-use crate::support::{Plain, field, identity, named, pairs, tuple, variant};
-use crate::value::{Data, python};
+use crate::support::{Plain, field, identity};
+use crate::value::Data;
+use crate::{Value, support, value};
 use genius_bench_kernel as core;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
@@ -12,14 +12,14 @@ impl Plain for core::Assessment {
             Self::Check {
                 predicate,
                 observation,
-            } => variant(
+            } => support::variant(
                 "check",
                 [
                     ("predicate", predicate.plain()),
                     ("observation", observation.clone()),
                 ],
             ),
-            Self::All { checks } => variant("all", [("checks", pairs(checks))]),
+            Self::All { checks } => support::variant("all", [("checks", support::pairs(checks))]),
         }
     }
 }
@@ -31,7 +31,7 @@ field!(
         .into_iter()
         .map(|(name, check)| (name, check.into()))
         .collect(),
-    |checks, py| named(py, checks, Assessment::from)
+    |checks, py| support::named(py, checks, Assessment::from)
 );
 
 #[pyclass(module = "genius_bench._native", frozen, eq, hash, from_py_object)]
@@ -94,9 +94,9 @@ impl Assessment {
             .map(Value::from)
     }
     pub(crate) fn scores(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        tuple(py, core::Assessment::from(self.clone()).scores())
+        support::tuple(py, core::Assessment::from(self.clone()).scores())
     }
     fn to_python<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        python(py, &core::Assessment::from(self.clone()).plain())
+        value::python(py, &core::Assessment::from(self.clone()).plain())
     }
 }

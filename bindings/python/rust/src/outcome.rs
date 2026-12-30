@@ -1,6 +1,5 @@
-use crate::Value;
-use crate::support::{Plain, identity, list, pairs, record, tuple, variant};
-use crate::value::{check_value_depth, host_fields, host_value, python};
+use crate::support::{Plain, identity};
+use crate::{Value, support, value};
 use genius_bench_kernel as core;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
@@ -9,19 +8,21 @@ use std::hash::Hash;
 impl Plain for core::Verification {
     fn plain(&self) -> core::Value {
         match self {
-            Self::HarnessError { detail } => variant(self.status(), [("detail", detail.plain())]),
-            _ => variant(self.status(), []),
+            Self::HarnessError { detail } => {
+                support::variant(self.status(), [("detail", detail.plain())])
+            }
+            _ => support::variant(self.status(), []),
         }
     }
 }
 
 impl Plain for core::Outcome {
     fn plain(&self) -> core::Value {
-        record([
-            ("changed_files", list(&self.changed_files)),
+        support::record([
+            ("changed_files", support::list(&self.changed_files)),
             ("verification", self.verification.plain()),
             ("response", self.response.clone()),
-            ("facts", pairs(&self.facts)),
+            ("facts", support::pairs(&self.facts)),
         ])
     }
 }
@@ -75,7 +76,7 @@ impl Verification {
         core::Verification::from(self.clone()).status()
     }
     fn to_python<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        python(py, &core::Verification::from(self.clone()).plain())
+        value::python(py, &core::Verification::from(self.clone()).plain())
     }
 }
 
@@ -93,11 +94,11 @@ impl Outcome {
         response: &Bound<'_, PyAny>,
         facts: Vec<(String, Bound<'_, PyAny>)>,
     ) -> PyResult<Self> {
-        let response = host_value(response)?;
-        let facts = host_fields(facts)?;
-        check_value_depth(&response, 1)?;
+        let response = value::host_value(response)?;
+        let facts = value::host_fields(facts)?;
+        value::check_value_depth(&response, 1)?;
         for (_, value) in &facts {
-            check_value_depth(value, 1)?;
+            value::check_value_depth(value, 1)?;
         }
         Ok(Self(core::Outcome {
             changed_files,
@@ -108,7 +109,7 @@ impl Outcome {
     }
     #[getter]
     pub(crate) fn changed_files(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        tuple(py, self.0.changed_files.clone())
+        support::tuple(py, self.0.changed_files.clone())
     }
     #[getter]
     pub(crate) fn verification(&self) -> Verification {
@@ -120,7 +121,7 @@ impl Outcome {
     }
     #[getter]
     fn facts(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        tuple(
+        support::tuple(
             py,
             self.0
                 .facts
@@ -133,6 +134,6 @@ impl Outcome {
         self.0.observation().into()
     }
     fn to_python<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        python(py, &self.0.plain())
+        value::python(py, &self.0.plain())
     }
 }

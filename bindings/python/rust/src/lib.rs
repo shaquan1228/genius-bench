@@ -16,7 +16,6 @@ use genius_bench_kernel as core;
 use outcome::{Outcome, Verification};
 use predicate::Predicate;
 use pyo3::prelude::*;
-use support::tuple;
 use task::{Case, Instruction, Reference, Task};
 use value::{Record, Value};
 
@@ -52,7 +51,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("GradingError", module.py().get_type::<GradingError>())?;
     module.add(
         "REQUIRED_SCORES",
-        tuple(module.py(), core::REQUIRED_SCORES.to_vec())?,
+        support::tuple(module.py(), core::REQUIRED_SCORES.to_vec())?,
     )?;
     module.add("NESTING_LIMIT", core::NESTING_LIMIT)?;
     module.add_function(wrap_pyfunction!(version, module)?)?;

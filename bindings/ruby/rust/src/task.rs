@@ -1,12 +1,8 @@
-use crate::failure::{grading_error, validation_error};
-use crate::file::files;
-use crate::predicate::check_predicate_depth;
-use crate::support::{
-    Wrapped, boolean, frozen, identity, objects, required, string, strings, text, texts,
-    unexpected, wrapped,
+use crate::support::{Wrapped, identity, wrapped};
+use crate::{
+    Assessment, Criterion, Outcome, SourceFile, Value, Verification, Verifier, failure, file,
+    predicate, support, value,
 };
-use crate::value::{check_value_depth, host_value};
-use crate::{Assessment, Criterion, Outcome, SourceFile, Value, Verification, Verifier};
 use genius_bench_kernel as core;
 use magnus::prelude::*;
 use magnus::typed_data::Obj;
@@ -19,17 +15,17 @@ struct Instruction(pub(crate) core::Instruction);
 wrapped!(Instruction, core::Instruction);
 
 fn instruction_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Instruction>, Error> {
-    let (prompt,): (RValue,) = required(args, &["prompt"])?;
-    Ok(frozen(
+    let (prompt,): (RValue,) = support::required(args, &["prompt"])?;
+    Ok(support::frozen(
         ruby,
         Instruction(core::Instruction {
-            prompt: text(ruby, prompt)?,
+            prompt: support::text(ruby, prompt)?,
         }),
     ))
 }
 
 fn instruction_prompt(ruby: &Ruby, this: &Instruction) -> RString {
-    string(ruby, &this.0.prompt)
+    support::string(ruby, &this.0.prompt)
 }
 
 #[magnus::wrap(class = "GeniusBench::Reference", free_immediately, size)]
@@ -38,25 +34,25 @@ struct Reference(pub(crate) core::Reference);
 wrapped!(Reference, core::Reference);
 
 fn reference_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Reference>, Error> {
-    let (edits, completion): (RValue, RValue) = required(args, &["edits", "completion"])?;
-    Ok(frozen(
+    let (edits, completion): (RValue, RValue) = support::required(args, &["edits", "completion"])?;
+    Ok(support::frozen(
         ruby,
         Reference(core::Reference {
-            edits: objects::<SourceFile>(ruby, edits)?
+            edits: support::objects::<SourceFile>(ruby, edits)?
                 .into_iter()
                 .map(|file| file.0)
                 .collect(),
-            completion: host_value(ruby, completion)?,
+            completion: value::host_value(ruby, completion)?,
         }),
     ))
 }
 
 fn reference_edits(ruby: &Ruby, this: &Reference) -> Result<RArray, Error> {
-    files(ruby, &this.0.edits)
+    file::files(ruby, &this.0.edits)
 }
 
 fn reference_completion(ruby: &Ruby, this: &Reference) -> Obj<Value> {
-    frozen(ruby, Value(this.0.completion.clone()))
+    support::frozen(ruby, Value(this.0.completion.clone()))
 }
 
 #[magnus::wrap(class = "GeniusBench::Case", free_immediately, size)]
@@ -65,15 +61,15 @@ struct Case(pub(crate) core::Case);
 wrapped!(Case, core::Case);
 
 fn case_case_id(ruby: &Ruby, this: &Case) -> RString {
-    string(ruby, &this.0.case_id)
+    support::string(ruby, &this.0.case_id)
 }
 
 fn case_prompt(ruby: &Ruby, this: &Case) -> RString {
-    string(ruby, &this.0.prompt)
+    support::string(ruby, &this.0.prompt)
 }
 
 fn case_files(ruby: &Ruby, this: &Case) -> Result<RArray, Error> {
-    files(ruby, &this.0.files)
+    file::files(ruby, &this.0.files)
 }
 
 #[magnus::wrap(class = "GeniusBench::Task", free_immediately, size)]
@@ -111,7 +107,7 @@ fn task_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Task>, Error> {
         RValue,
         RValue,
         Obj<Reference>,
-    ) = required(
+    ) = support::required(
         args,
         &[
             "id",
@@ -124,26 +120,30 @@ fn task_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Task>, Error> {
     )?;
     let declared = if let Ok(criterion) = <&Criterion>::try_convert(criterion) {
         if let core::Criterion::State { predicate } = &criterion.0 {
-            check_predicate_depth(ruby, predicate, 1)?;
+            predicate::check_predicate_depth(ruby, predicate, 1)?;
         }
         Some(criterion.0.clone())
     } else if criterion.respond_to("call", false)? {
         None
     } else {
-        return Err(unexpected(ruby, "a Criterion or a #call check", criterion));
+        return Err(support::unexpected(
+            ruby,
+            "a Criterion or a #call check",
+            criterion,
+        ));
     };
     let declaration = core::Task::new(
-        text(ruby, id)?,
-        objects::<SourceFile>(ruby, fixture)?
+        support::text(ruby, id)?,
+        support::objects::<SourceFile>(ruby, fixture)?
             .into_iter()
             .map(|file| file.0)
             .collect(),
         instruction.0.clone(),
         declared,
-        texts(ruby, allowed_files)?,
+        support::texts(ruby, allowed_files)?,
         reference.0.clone(),
     )
-    .map_err(|failure| validation_error(ruby, failure))?;
+    .map_err(|failure| failure::validation_error(ruby, failure))?;
     let task = ruby.obj_wrap(Task(declaration));
     task.ivar_set("@criterion", criterion)?;
     task.freeze();
@@ -151,15 +151,15 @@ fn task_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Task>, Error> {
 }
 
 fn task_id(ruby: &Ruby, this: &Task) -> RString {
-    string(ruby, this.0.id())
+    support::string(ruby, this.0.id())
 }
 
 fn task_fixture(ruby: &Ruby, this: &Task) -> Result<RArray, Error> {
-    files(ruby, this.0.fixture())
+    file::files(ruby, this.0.fixture())
 }
 
 fn task_instruction(ruby: &Ruby, this: &Task) -> Obj<Instruction> {
-    frozen(ruby, Instruction(this.0.instruction().clone()))
+    support::frozen(ruby, Instruction(this.0.instruction().clone()))
 }
 
 fn task_criterion(this: Obj<Task>) -> Result<RValue, Error> {
@@ -167,21 +167,21 @@ fn task_criterion(this: Obj<Task>) -> Result<RValue, Error> {
 }
 
 fn task_allowed_files(ruby: &Ruby, this: &Task) -> Result<RArray, Error> {
-    strings(ruby, this.0.allowed_files())
+    support::strings(ruby, this.0.allowed_files())
 }
 
 fn task_reference(ruby: &Ruby, this: &Task) -> Obj<Reference> {
-    frozen(ruby, Reference(this.0.reference().clone()))
+    support::frozen(ruby, Reference(this.0.reference().clone()))
 }
 
 fn task_project(ruby: &Ruby, this: &Task) -> Obj<Case> {
-    frozen(ruby, Case(this.0.project()))
+    support::frozen(ruby, Case(this.0.project()))
 }
 
 fn task_checks(ruby: &Ruby, this: &Task) -> Option<Obj<Verifier>> {
     this.0
         .checks()
-        .map(|verifier| frozen(ruby, Verifier(verifier.clone())))
+        .map(|verifier| support::frozen(ruby, Verifier(verifier.clone())))
 }
 
 fn task_reference_outcome(
@@ -189,22 +189,22 @@ fn task_reference_outcome(
     this: &Task,
     verification: Obj<Verification>,
 ) -> Result<Obj<Outcome>, Error> {
-    check_value_depth(ruby, &this.0.reference().completion, 1)?;
-    Ok(frozen(
+    value::check_value_depth(ruby, &this.0.reference().completion, 1)?;
+    Ok(support::frozen(
         ruby,
         Outcome(this.0.reference_outcome(verification.0.clone())),
     ))
 }
 
 fn task_assess(ruby: &Ruby, this: Obj<Task>, args: &[RValue]) -> Result<Obj<Assessment>, Error> {
-    let (outcome,): (Obj<Outcome>,) = required(args, &["outcome"])?;
+    let (outcome,): (Obj<Outcome>,) = support::required(args, &["outcome"])?;
     this.0
         .assess_with(&outcome.0, |_| {
-            boolean(ruby, this.funcall("evaluate", (outcome,))?)
+            support::boolean(ruby, this.funcall("evaluate", (outcome,))?)
         })
-        .map(|assessment| frozen(ruby, Assessment(assessment)))
+        .map(|assessment| support::frozen(ruby, Assessment(assessment)))
         .map_err(|failure| match failure {
-            core::AssessFailure::Grading(failure) => grading_error(ruby, failure),
+            core::AssessFailure::Grading(failure) => failure::grading_error(ruby, failure),
             core::AssessFailure::Check(error) => error,
         })
 }

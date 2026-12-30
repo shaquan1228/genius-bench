@@ -1,4 +1,5 @@
-use crate::support::{Plain, check_depth, field, identity, named, sequence_snapshot};
+use crate::support;
+use crate::support::{Plain, field, identity};
 use genius_bench_kernel as core;
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::{PyAttributeError, PyOverflowError, PyTypeError, PyValueError};
@@ -7,7 +8,7 @@ use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple};
 use std::collections::HashSet;
 
 pub(crate) fn check_value_depth(value: &core::Value, depth: usize) -> PyResult<()> {
-    check_depth(depth + value.nesting_depth(), "Kernel value")
+    support::check_depth(depth + value.nesting_depth(), "Kernel value")
 }
 
 fn convert(
@@ -21,7 +22,7 @@ fn convert(
         return Ok(value);
     }
     if let Ok(record) = value.extract::<PyRef<'_, Record>>() {
-        check_depth(depth + 1, "Kernel value")?;
+        support::check_depth(depth + 1, "Kernel value")?;
         for (_, item) in &record.0.0 {
             check_value_depth(item, depth + 1)?;
         }
@@ -46,7 +47,7 @@ fn convert(
     if !active.insert(address) {
         return Err(PyValueError::new_err("Cyclic kernel value"));
     }
-    check_depth(depth + 1, "Kernel value")?;
+    support::check_depth(depth + 1, "Kernel value")?;
     let result = if let Ok(mapping) = value.cast::<PyDict>() {
         mapping
             .iter()
@@ -61,7 +62,7 @@ fn convert(
             .collect::<PyResult<Vec<_>>>()
             .map(core::Value::Record)
     } else if value.is_instance_of::<PyList>() || value.is_instance_of::<PyTuple>() {
-        sequence_snapshot(value)?
+        support::sequence_snapshot(value)?
             .into_iter()
             .map(|item| convert(&item, active, depth + 1))
             .collect::<PyResult<Vec<_>>>()
@@ -106,7 +107,7 @@ pub(crate) fn host_values(items: &Bound<'_, PyAny>, depth: usize) -> PyResult<Ve
 
 fn host_record(fields: &Bound<'_, PyAny>) -> PyResult<Vec<(String, core::Value)>> {
     let mut active = HashSet::new();
-    sequence_snapshot(fields)?
+    support::sequence_snapshot(fields)?
         .into_iter()
         .map(|pair| pair.extract::<(String, Bound<'_, PyAny>)>())
         .collect::<PyResult<Vec<_>>>()?
@@ -167,7 +168,7 @@ field!(
 field!(
     Fields(Vec<(String, core::Value)>),
     |input| host_record(&input)?,
-    |fields, py| named(py, fields, Value::from)
+    |fields, py| support::named(py, fields, Value::from)
 );
 
 #[pyclass(module = "genius_bench._native", frozen, eq, hash, from_py_object)]

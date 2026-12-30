@@ -1,9 +1,5 @@
-use crate::support::{
-    Shape, Variants, define_variants, frozen, identity, missing_variant_field, named, pairs,
-    required, sum_type, wrapped,
-};
-use crate::value::host_value;
-use crate::{Predicate, Value};
+use crate::support::{Shape, Variants, define_variants, identity, sum_type, wrapped};
+use crate::{Predicate, Value, support, value};
 use genius_bench_kernel as core;
 use magnus::prelude::*;
 use magnus::typed_data::Obj;
@@ -30,19 +26,22 @@ impl Variants for Assessment {
     fn field(&self, ruby: &Ruby, index: usize) -> Result<RValue, Error> {
         Ok(match (&self.0, index) {
             (core::Assessment::Check { predicate, .. }, 0) => {
-                frozen(ruby, Predicate(predicate.clone())).as_value()
+                support::frozen(ruby, Predicate(predicate.clone())).as_value()
             }
             (core::Assessment::Check { observation, .. }, 1) => {
-                frozen(ruby, Value(observation.clone())).as_value()
+                support::frozen(ruby, Value(observation.clone())).as_value()
             }
-            (core::Assessment::All { checks }, 0) => pairs(
+            (core::Assessment::All { checks }, 0) => support::pairs(
                 ruby,
-                checks
-                    .iter()
-                    .map(|(name, check)| (name.clone(), frozen(ruby, Assessment(check.clone())))),
+                checks.iter().map(|(name, check)| {
+                    (
+                        name.clone(),
+                        support::frozen(ruby, Assessment(check.clone())),
+                    )
+                }),
             )?
             .as_value(),
-            _ => return Err(missing_variant_field(ruby, index)),
+            _ => return Err(support::missing_variant_field(ruby, index)),
         })
     }
 
@@ -50,10 +49,10 @@ impl Variants for Assessment {
         Ok(Self(match variant {
             0 => core::Assessment::Check {
                 predicate: <&Predicate>::try_convert(fields[0])?.0.clone(),
-                observation: host_value(ruby, fields[1])?,
+                observation: value::host_value(ruby, fields[1])?,
             },
             _ => core::Assessment::All {
-                checks: named(ruby, fields[0], |item| {
+                checks: support::named(ruby, fields[0], |item| {
                     Ok(<&Assessment>::try_convert(item)?.0.clone())
                 })?,
             },
@@ -63,12 +62,12 @@ impl Variants for Assessment {
 
 fn assessment_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Assessment>, Error> {
     let (predicate, observation): (Obj<Predicate>, RValue) =
-        required(args, &["predicate", "observation"])?;
-    Ok(frozen(
+        support::required(args, &["predicate", "observation"])?;
+    Ok(support::frozen(
         ruby,
         Assessment(core::Assessment::new(
             predicate.0.clone(),
-            host_value(ruby, observation)?,
+            value::host_value(ruby, observation)?,
         )),
     ))
 }
@@ -80,11 +79,11 @@ fn assessment_passed(this: &Assessment) -> bool {
 fn assessment_observed(ruby: &Ruby, this: &Assessment) -> Option<Obj<Value>> {
     this.0
         .observed()
-        .map(|value| frozen(ruby, Value(value.clone())))
+        .map(|value| support::frozen(ruby, Value(value.clone())))
 }
 
 fn assessment_scores(ruby: &Ruby, this: &Assessment) -> Result<RArray, Error> {
-    pairs(ruby, this.0.scores())
+    support::pairs(ruby, this.0.scores())
 }
 
 pub(crate) fn define(ruby: &Ruby, module: RModule) -> Result<(), Error> {

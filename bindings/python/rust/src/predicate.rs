@@ -1,12 +1,13 @@
-use crate::support::{Plain, check_depth, field, identity, list, named, pairs, variant};
-use crate::value::{Data, host_value, host_values, python, values};
+use crate::support::{Plain, field, identity};
+use crate::value::Data;
+use crate::{support, value};
 use genius_bench_kernel as core;
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
 pub(crate) fn check_predicate_depth(predicate: &core::Predicate, depth: usize) -> PyResult<()> {
-    check_depth(depth + predicate.nesting_depth(), "Predicate")
+    support::check_depth(depth + predicate.nesting_depth(), "Predicate")
 }
 
 fn nested(predicate: core::Predicate) -> PyResult<core::Predicate> {
@@ -17,32 +18,40 @@ fn nested(predicate: core::Predicate) -> PyResult<core::Predicate> {
 impl Plain for core::Predicate {
     fn plain(&self) -> core::Value {
         match self {
-            Self::Present { path } => variant("present", [("path", list(path))]),
-            Self::Equals { path, expected } => variant(
+            Self::Present { path } => support::variant("present", [("path", support::list(path))]),
+            Self::Equals { path, expected } => support::variant(
                 "equals",
-                [("path", list(path)), ("expected", expected.clone())],
+                [
+                    ("path", support::list(path)),
+                    ("expected", expected.clone()),
+                ],
             ),
-            Self::Within { path, allowed } => {
-                variant("within", [("path", list(path)), ("allowed", list(allowed))])
-            }
-            Self::Contains { path, item } => {
-                variant("contains", [("path", list(path)), ("item", item.clone())])
-            }
+            Self::Within { path, allowed } => support::variant(
+                "within",
+                [
+                    ("path", support::list(path)),
+                    ("allowed", support::list(allowed)),
+                ],
+            ),
+            Self::Contains { path, item } => support::variant(
+                "contains",
+                [("path", support::list(path)), ("item", item.clone())],
+            ),
             Self::Words {
                 path,
                 min_words,
                 max_words,
-            } => variant(
+            } => support::variant(
                 "words",
                 [
-                    ("path", list(path)),
+                    ("path", support::list(path)),
                     ("min_words", core::Value::Int(*min_words)),
                     ("max_words", core::Value::Int(*max_words)),
                 ],
             ),
-            Self::All { checks } => variant("all", [("checks", pairs(checks))]),
-            Self::Any { checks } => variant("any", [("checks", pairs(checks))]),
-            Self::Not { check } => variant("not", [("check", check.plain())]),
+            Self::All { checks } => support::variant("all", [("checks", support::pairs(checks))]),
+            Self::Any { checks } => support::variant("any", [("checks", support::pairs(checks))]),
+            Self::Not { check } => support::variant("not", [("check", check.plain())]),
         }
     }
 }
@@ -53,8 +62,8 @@ field!(Path(Vec<String>), |input| input.extract()?, |path, py| Ok(
 
 field!(
     Allowed(Vec<core::Value>),
-    |input| host_values(&input, 0)?,
-    |items, py| values(py, items)
+    |input| value::host_values(&input, 0)?,
+    |items, py| value::values(py, items)
 );
 
 field!(
@@ -76,7 +85,7 @@ field!(
         .into_iter()
         .map(|(name, check)| Ok((name, nested(check.into())?)))
         .collect::<PyResult<_>>()?,
-    |checks, py| named(py, checks, Predicate::from)
+    |checks, py| support::named(py, checks, Predicate::from)
 );
 
 #[pyclass(module = "genius_bench._native", frozen, eq, hash, from_py_object)]
@@ -182,9 +191,9 @@ impl From<Predicate> for core::Predicate {
 impl Predicate {
     #[pyo3(signature = (*, observation))]
     fn holds(&self, observation: &Bound<'_, PyAny>) -> PyResult<bool> {
-        Ok(core::Predicate::from(self.clone()).holds(&host_value(observation)?))
+        Ok(core::Predicate::from(self.clone()).holds(&value::host_value(observation)?))
     }
     fn to_python<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        python(py, &core::Predicate::from(self.clone()).plain())
+        value::python(py, &core::Predicate::from(self.clone()).plain())
     }
 }

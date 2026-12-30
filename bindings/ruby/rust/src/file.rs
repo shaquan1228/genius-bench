@@ -1,4 +1,5 @@
-use crate::support::{array, frozen, identity, required, string, text, wrapped};
+use crate::support;
+use crate::support::{identity, wrapped};
 use genius_bench_kernel as core;
 use magnus::prelude::*;
 use magnus::typed_data::Obj;
@@ -10,30 +11,30 @@ pub(crate) struct SourceFile(pub(crate) core::File);
 wrapped!(SourceFile, core::File);
 
 fn file_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<SourceFile>, Error> {
-    let (path, contents): (RValue, RValue) = required(args, &["path", "contents"])?;
-    Ok(frozen(
+    let (path, contents): (RValue, RValue) = support::required(args, &["path", "contents"])?;
+    Ok(support::frozen(
         ruby,
         SourceFile(core::File {
-            path: text(ruby, path)?,
-            contents: text(ruby, contents)?,
+            path: support::text(ruby, path)?,
+            contents: support::text(ruby, contents)?,
         }),
     ))
 }
 
 fn file_path(ruby: &Ruby, this: &SourceFile) -> RString {
-    string(ruby, &this.0.path)
+    support::string(ruby, &this.0.path)
 }
 
 fn file_contents(ruby: &Ruby, this: &SourceFile) -> RString {
-    string(ruby, &this.0.contents)
+    support::string(ruby, &this.0.contents)
 }
 
 pub(crate) fn files(ruby: &Ruby, items: &[core::File]) -> Result<RArray, Error> {
-    array(
+    support::array(
         ruby,
         items
             .iter()
-            .map(|file| frozen(ruby, SourceFile(file.clone()))),
+            .map(|file| support::frozen(ruby, SourceFile(file.clone()))),
     )
 }
 

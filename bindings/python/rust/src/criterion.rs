@@ -1,7 +1,6 @@
 use crate::predicate::Pred;
-use crate::support::{Plain, identity, list, pairs, record, tuple, variant};
-use crate::value::{host_fields, python};
-use crate::{Predicate, SourceFile, Value};
+use crate::support::{Plain, identity};
+use crate::{Predicate, SourceFile, Value, support, value};
 use genius_bench_kernel as core;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
@@ -9,11 +8,11 @@ use std::hash::Hash;
 
 impl Plain for core::Verifier {
     fn plain(&self) -> core::Value {
-        record([
-            ("inputs", list(&self.inputs)),
-            ("files", list(&self.files)),
-            ("tools", list(&self.tools)),
-            ("command", list(&self.command)),
+        support::record([
+            ("inputs", support::list(&self.inputs)),
+            ("files", support::list(&self.files)),
+            ("tools", support::list(&self.tools)),
+            ("command", support::list(&self.command)),
             ("stdin", self.stdin.plain()),
             ("timeout_seconds", core::Value::Int(self.timeout_seconds)),
         ])
@@ -22,7 +21,7 @@ impl Plain for core::Verifier {
 
 impl Plain for core::TextRule {
     fn plain(&self) -> core::Value {
-        record([
+        support::record([
             ("field", self.field.plain()),
             ("min_words", core::Value::Int(self.min_words)),
             ("max_words", core::Value::Int(self.max_words)),
@@ -32,8 +31,8 @@ impl Plain for core::TextRule {
 
 impl Plain for core::Rubric {
     fn plain(&self) -> core::Value {
-        record([
-            ("expected", pairs(&self.expected)),
+        support::record([
+            ("expected", support::pairs(&self.expected)),
             ("text_rule", self.text_rule.plain()),
         ])
     }
@@ -42,9 +41,11 @@ impl Plain for core::Rubric {
 impl Plain for core::Criterion {
     fn plain(&self) -> core::Value {
         match self {
-            Self::Code { verifier } => variant("code", [("verifier", verifier.plain())]),
-            Self::Answer { rubric } => variant("answer", [("rubric", rubric.plain())]),
-            Self::State { predicate } => variant("state", [("predicate", predicate.plain())]),
+            Self::Code { verifier } => support::variant("code", [("verifier", verifier.plain())]),
+            Self::Answer { rubric } => support::variant("answer", [("rubric", rubric.plain())]),
+            Self::State { predicate } => {
+                support::variant("state", [("predicate", predicate.plain())])
+            }
         }
     }
 }
@@ -76,19 +77,19 @@ impl Verifier {
     }
     #[getter]
     fn inputs(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        tuple(py, self.0.inputs.clone())
+        support::tuple(py, self.0.inputs.clone())
     }
     #[getter]
     fn files(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        tuple(py, self.0.files.iter().cloned().map(SourceFile).collect())
+        support::tuple(py, self.0.files.iter().cloned().map(SourceFile).collect())
     }
     #[getter]
     fn tools(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        tuple(py, self.0.tools.iter().cloned().map(SourceFile).collect())
+        support::tuple(py, self.0.tools.iter().cloned().map(SourceFile).collect())
     }
     #[getter]
     fn command(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        tuple(py, self.0.command.clone())
+        support::tuple(py, self.0.command.clone())
     }
     #[getter]
     fn stdin(&self) -> &str {
@@ -99,7 +100,7 @@ impl Verifier {
         self.0.timeout_seconds
     }
     fn to_python<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        python(py, &self.0.plain())
+        value::python(py, &self.0.plain())
     }
 }
 
@@ -131,7 +132,7 @@ impl TextRule {
         self.0.max_words
     }
     fn to_python<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        python(py, &self.0.plain())
+        value::python(py, &self.0.plain())
     }
 }
 
@@ -148,13 +149,13 @@ impl Rubric {
         text_rule: Option<TextRule>,
     ) -> PyResult<Self> {
         Ok(Self(core::Rubric {
-            expected: host_fields(expected)?,
+            expected: value::host_fields(expected)?,
             text_rule: text_rule.map(|rule| rule.0),
         }))
     }
     #[getter]
     fn expected(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        tuple(
+        support::tuple(
             py,
             self.0
                 .expected
@@ -168,7 +169,7 @@ impl Rubric {
         self.0.text_rule.clone().map(TextRule)
     }
     fn to_python<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        python(py, &self.0.plain())
+        value::python(py, &self.0.plain())
     }
 }
 
@@ -205,6 +206,6 @@ impl Criterion {
         core::Criterion::from(self.clone()).condition().into()
     }
     fn to_python<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        python(py, &core::Criterion::from(self.clone()).plain())
+        value::python(py, &core::Criterion::from(self.clone()).plain())
     }
 }

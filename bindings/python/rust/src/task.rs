@@ -1,8 +1,8 @@
-use crate::failure::{grading_error, validation_error};
-use crate::predicate::check_predicate_depth;
-use crate::support::{Plain, list, record, tuple};
-use crate::value::{host_value, python};
-use crate::{Assessment, Criterion, Outcome, SourceFile, Value, Verification, Verifier};
+use crate::support::Plain;
+use crate::{
+    Assessment, Criterion, Outcome, SourceFile, Value, Verification, Verifier, failure, predicate,
+    support, value,
+};
 use genius_bench_kernel as core;
 use pyo3::exceptions::PyTypeError;
 use pyo3::gc::{PyTraverseError, PyVisit};
@@ -13,14 +13,14 @@ use std::hash::{Hash, Hasher};
 
 impl Plain for core::Instruction {
     fn plain(&self) -> core::Value {
-        record([("prompt", self.prompt.plain())])
+        support::record([("prompt", self.prompt.plain())])
     }
 }
 
 impl Plain for core::Reference {
     fn plain(&self) -> core::Value {
-        record([
-            ("edits", list(&self.edits)),
+        support::record([
+            ("edits", support::list(&self.edits)),
             ("completion", self.completion.clone()),
         ])
     }
@@ -28,10 +28,10 @@ impl Plain for core::Reference {
 
 impl Plain for core::Case {
     fn plain(&self) -> core::Value {
-        record([
+        support::record([
             ("case_id", self.case_id.plain()),
             ("prompt", self.prompt.plain()),
-            ("files", list(&self.files)),
+            ("files", support::list(&self.files)),
         ])
     }
 }
@@ -48,7 +48,7 @@ impl Instruction {
         Self(core::Instruction { prompt })
     }
     fn to_python<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        python(py, &self.0.plain())
+        value::python(py, &self.0.plain())
     }
     #[getter]
     fn prompt(&self) -> &str {
@@ -67,19 +67,19 @@ impl Reference {
     fn new(edits: Vec<SourceFile>, completion: &Bound<'_, PyAny>) -> PyResult<Self> {
         Ok(Self(core::Reference {
             edits: edits.into_iter().map(|file| file.0).collect(),
-            completion: host_value(completion)?,
+            completion: value::host_value(completion)?,
         }))
     }
     #[getter]
     fn edits(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        tuple(py, self.0.edits.iter().cloned().map(SourceFile).collect())
+        support::tuple(py, self.0.edits.iter().cloned().map(SourceFile).collect())
     }
     #[getter]
     fn completion(&self) -> Value {
         self.0.completion.clone().into()
     }
     fn to_python<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        python(py, &self.0.plain())
+        value::python(py, &self.0.plain())
     }
 }
 
@@ -94,7 +94,7 @@ impl Case {
         &self.0.case_id
     }
     fn to_python<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        python(py, &self.0.plain())
+        value::python(py, &self.0.plain())
     }
     #[getter]
     fn prompt(&self) -> &str {
@@ -102,7 +102,7 @@ impl Case {
     }
     #[getter]
     fn files(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        tuple(py, self.0.files.iter().cloned().map(SourceFile).collect())
+        support::tuple(py, self.0.files.iter().cloned().map(SourceFile).collect())
     }
 }
 
@@ -136,15 +136,15 @@ impl Task {
             .0
             .facts
             .iter()
-            .map(|(name, value)| Ok((name, python(py, value)?)))
+            .map(|(name, value)| Ok((name, value::python(py, value)?)))
             .collect::<PyResult<Vec<_>>>()?;
         let observed = CHECK_OUTCOME
             .import(py, "genius_bench", "CheckOutcome")?
             .call1((
                 outcome.changed_files(py)?,
                 outcome.verification(),
-                python(py, &outcome.0.response)?,
-                tuple(py, facts)?,
+                value::python(py, &outcome.0.response)?,
+                support::tuple(py, facts)?,
             ))?;
         let decision = self.criterion.bind(py).call1((observed,))?;
         if !decision.is_instance_of::<PyBool>() {
@@ -177,7 +177,7 @@ impl Task {
             ));
         };
         if let Some(core::Criterion::State { predicate }) = &declared {
-            check_predicate_depth(predicate, 1)?;
+            predicate::check_predicate_depth(predicate, 1)?;
         }
         let declaration = core::Task::new(
             id,
@@ -187,7 +187,7 @@ impl Task {
             allowed_files,
             reference.0,
         )
-        .map_err(|failure| validation_error(py, failure))?;
+        .map_err(|failure| failure::validation_error(py, failure))?;
         Ok(Self {
             declaration,
             criterion: criterion.unbind(),
@@ -206,7 +206,7 @@ impl Task {
     }
     #[getter]
     fn fixture(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        tuple(
+        support::tuple(
             py,
             self.declaration
                 .fixture()
@@ -222,7 +222,7 @@ impl Task {
     }
     #[getter]
     fn allowed_files(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        tuple(py, self.declaration.allowed_files().to_vec())
+        support::tuple(py, self.declaration.allowed_files().to_vec())
     }
     #[getter]
     fn reference(&self) -> Reference {
@@ -237,14 +237,14 @@ impl Task {
             .criterion()
             .as_ref()
             .ok_or_else(|| PyTypeError::new_err("a Python criterion cannot be serialized"))?;
-        python(
+        value::python(
             py,
-            &record([
+            &support::record([
                 ("id", task.id().to_string().plain()),
-                ("fixture", list(task.fixture())),
+                ("fixture", support::list(task.fixture())),
                 ("instruction", task.instruction().plain()),
                 ("criterion", criterion.plain()),
-                ("allowed_files", list(task.allowed_files())),
+                ("allowed_files", support::list(task.allowed_files())),
                 ("reference", task.reference().plain()),
             ]),
         )
@@ -261,7 +261,7 @@ impl Task {
             .assess_with(&outcome.0, |_| self.evaluate(&outcome, py))
             .map(Assessment::from)
             .map_err(|failure| match failure {
-                core::AssessFailure::Grading(error) => grading_error(py, error),
+                core::AssessFailure::Grading(error) => failure::grading_error(py, error),
                 core::AssessFailure::Check(error) => error,
             })
     }

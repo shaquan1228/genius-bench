@@ -1,9 +1,5 @@
-use crate::Value;
-use crate::support::{
-    Shape, Variants, define_variants, frozen, identity, missing_variant_field, named, required,
-    string, strings, sum_type, text, texts, wrapped,
-};
-use crate::value::{check_value_depth, host_value, named_values};
+use crate::support::{Shape, Variants, define_variants, identity, sum_type, wrapped};
+use crate::{Value, support, value};
 use genius_bench_kernel as core;
 use magnus::prelude::*;
 use magnus::typed_data::Obj;
@@ -37,8 +33,10 @@ impl Variants for Verification {
 
     fn field(&self, ruby: &Ruby, index: usize) -> Result<RValue, Error> {
         match (&self.0, index) {
-            (core::Verification::HarnessError { detail }, 0) => Ok(string(ruby, detail).as_value()),
-            _ => Err(missing_variant_field(ruby, index)),
+            (core::Verification::HarnessError { detail }, 0) => {
+                Ok(support::string(ruby, detail).as_value())
+            }
+            _ => Err(support::missing_variant_field(ruby, index)),
         }
     }
 
@@ -50,14 +48,14 @@ impl Variants for Verification {
             3 => core::Verification::InvalidSubmission,
             4 => core::Verification::TimedOut,
             _ => core::Verification::HarnessError {
-                detail: text(ruby, fields[0])?,
+                detail: support::text(ruby, fields[0])?,
             },
         }))
     }
 }
 
 fn verification_status(ruby: &Ruby, this: &Verification) -> RString {
-    string(ruby, this.0.status())
+    support::string(ruby, this.0.status())
 }
 
 #[magnus::wrap(class = "GeniusBench::Outcome", free_immediately, size)]
@@ -71,21 +69,21 @@ fn outcome_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Outcome>, Error> {
         Obj<Verification>,
         RValue,
         RValue,
-    ) = required(
+    ) = support::required(
         args,
         &["changed_files", "verification", "response", "facts"],
     )?;
-    let response = host_value(ruby, response)?;
-    check_value_depth(ruby, &response, 1)?;
-    let facts = named(ruby, facts, |item| {
-        let value = host_value(ruby, item)?;
-        check_value_depth(ruby, &value, 1)?;
+    let response = value::host_value(ruby, response)?;
+    value::check_value_depth(ruby, &response, 1)?;
+    let facts = support::named(ruby, facts, |item| {
+        let value = value::host_value(ruby, item)?;
+        value::check_value_depth(ruby, &value, 1)?;
         Ok(value)
     })?;
-    Ok(frozen(
+    Ok(support::frozen(
         ruby,
         Outcome(core::Outcome {
-            changed_files: texts(ruby, changed_files)?,
+            changed_files: support::texts(ruby, changed_files)?,
             verification: verification.0.clone(),
             response,
             facts,
@@ -94,23 +92,23 @@ fn outcome_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Outcome>, Error> {
 }
 
 fn outcome_changed_files(ruby: &Ruby, this: &Outcome) -> Result<RArray, Error> {
-    strings(ruby, &this.0.changed_files)
+    support::strings(ruby, &this.0.changed_files)
 }
 
 fn outcome_verification(ruby: &Ruby, this: &Outcome) -> Obj<Verification> {
-    frozen(ruby, Verification(this.0.verification.clone()))
+    support::frozen(ruby, Verification(this.0.verification.clone()))
 }
 
 fn outcome_response(ruby: &Ruby, this: &Outcome) -> Obj<Value> {
-    frozen(ruby, Value(this.0.response.clone()))
+    support::frozen(ruby, Value(this.0.response.clone()))
 }
 
 fn outcome_facts(ruby: &Ruby, this: &Outcome) -> Result<RArray, Error> {
-    named_values(ruby, &this.0.facts)
+    value::named_values(ruby, &this.0.facts)
 }
 
 fn outcome_observation(ruby: &Ruby, this: &Outcome) -> Obj<Value> {
-    frozen(ruby, Value(this.0.observation()))
+    support::frozen(ruby, Value(this.0.observation()))
 }
 
 pub(crate) fn define(ruby: &Ruby, module: RModule) -> Result<(), Error> {
