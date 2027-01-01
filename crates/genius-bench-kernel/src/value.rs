@@ -68,7 +68,7 @@ impl Value {
                     deepest = deepest.max(depth + 1);
                     pending.extend(fields.iter().map(|(_, item)| (item, depth + 1)));
                 }
-                _ => {}
+                Self::Null | Self::Bool(_) | Self::Int(_) | Self::Float(_) | Self::String(_) => {}
             }
         }
         deepest

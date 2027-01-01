@@ -149,7 +149,7 @@ impl Criterion {
     pub(crate) fn verifier(&self) -> Option<&Verifier> {
         match self {
             Self::Code { verifier } => Some(verifier),
-            _ => None,
+            Self::Answer { .. } | Self::State { .. } => None,
         }
     }
 

@@ -68,7 +68,7 @@ impl Predicate {
             | Self::Within { path, .. }
             | Self::Contains { path, .. }
             | Self::Words { path, .. } => Some(path),
-            _ => None,
+            Self::All { .. } | Self::Any { .. } | Self::Not { .. } => None,
         }
     }
 
@@ -83,7 +83,11 @@ impl Predicate {
                     pending.extend(checks.iter().map(|(_, check)| (check, depth + 1)));
                 }
                 Self::Not { check } => pending.push((check.as_ref(), depth + 1)),
-                _ => {}
+                Self::Present { .. }
+                | Self::Equals { .. }
+                | Self::Within { .. }
+                | Self::Contains { .. }
+                | Self::Words { .. } => {}
             }
         }
         deepest
