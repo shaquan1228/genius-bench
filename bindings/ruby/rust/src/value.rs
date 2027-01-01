@@ -70,9 +70,9 @@ pub(crate) fn convert(
             }
             Ok(core::Value::Record(fields))
         } else if let Some(items) = RArray::from_value(value) {
-            let items = items.dup();
-            (0..items.len())
-                .map(|index| convert(ruby, items.entry(index as isize)?, active, depth + 1))
+            items
+                .into_iter()
+                .map(|item| convert(ruby, item, active, depth + 1))
                 .collect::<Result<Vec<_>, Error>>()
                 .map(core::Value::List)
         } else if value.respond_to("to_kernel_value", false)? {
@@ -91,17 +91,17 @@ pub(crate) fn host_value(ruby: &Ruby, value: RValue) -> Result<core::Value, Erro
 }
 
 pub(crate) fn host_values(ruby: &Ruby, value: RValue) -> Result<Vec<core::Value>, Error> {
-    let items = support::list(ruby, value)?;
-    (0..items.len())
-        .map(|index| host_value(ruby, items.entry(index as isize)?))
+    support::list(ruby, value)?
+        .into_iter()
+        .map(|item| host_value(ruby, item))
         .collect()
 }
 
 fn host_items(ruby: &Ruby, value: RValue) -> Result<Vec<core::Value>, Error> {
-    let items = support::list(ruby, value)?;
     let mut active = HashSet::new();
-    (0..items.len())
-        .map(|index| convert(ruby, items.entry(index as isize)?, &mut active, 1))
+    support::list(ruby, value)?
+        .into_iter()
+        .map(|item| convert(ruby, item, &mut active, 1))
         .collect()
 }
 

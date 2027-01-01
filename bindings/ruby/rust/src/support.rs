@@ -110,15 +110,13 @@ pub(crate) fn integer(ruby: &Ruby, value: RValue) -> Result<i64, Error> {
 }
 
 pub(crate) fn list(ruby: &Ruby, value: RValue) -> Result<RArray, Error> {
-    Ok(RArray::from_value(value)
-        .ok_or_else(|| unexpected(ruby, "an Array", value))?
-        .dup())
+    RArray::from_value(value).ok_or_else(|| unexpected(ruby, "an Array", value))
 }
 
 pub(crate) fn texts(ruby: &Ruby, value: RValue) -> Result<Vec<String>, Error> {
-    let items = list(ruby, value)?;
-    (0..items.len())
-        .map(|index| text(ruby, items.entry(index as isize)?))
+    list(ruby, value)?
+        .into_iter()
+        .map(|item| text(ruby, item))
         .collect()
 }
 
@@ -167,9 +165,9 @@ pub(crate) fn pairs<T: IntoValue>(
 }
 
 pub(crate) fn objects<T: TypedData + Clone>(ruby: &Ruby, value: RValue) -> Result<Vec<T>, Error> {
-    let items = list(ruby, value)?;
-    (0..items.len())
-        .map(|index| Ok(<&T>::try_convert(items.entry(index as isize)?)?.clone()))
+    list(ruby, value)?
+        .into_iter()
+        .map(|item| Ok(<&T>::try_convert(item)?.clone()))
         .collect()
 }
 
