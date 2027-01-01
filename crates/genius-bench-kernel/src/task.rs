@@ -200,7 +200,15 @@ impl<C: Declares> Task<C> {
 
     /// Returns the public case, leaving out private checks and the reference.
     pub fn project(&self) -> Case {
-        self.projected_case(self.checks())
+        let mut files = self.fixture.clone();
+        if let Some(verifier) = self.checks() {
+            files.extend(verifier.tools.iter().cloned());
+        }
+        Case {
+            case_id: self.id.clone(),
+            prompt: self.instruction.prompt.clone(),
+            files,
+        }
     }
 }
 
@@ -242,18 +250,6 @@ impl<C> Task<C> {
             response: self.reference.completion.clone(),
             verification,
             facts: Vec::new(),
-        }
-    }
-
-    fn projected_case(&self, verifier: Option<&Verifier>) -> Case {
-        let mut files = self.fixture.clone();
-        if let Some(verifier) = verifier {
-            files.extend(verifier.tools.iter().cloned());
-        }
-        Case {
-            case_id: self.id.clone(),
-            prompt: self.instruction.prompt.clone(),
-            files,
         }
     }
 
