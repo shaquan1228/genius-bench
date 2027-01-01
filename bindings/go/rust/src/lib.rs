@@ -85,6 +85,11 @@ impl Buffer<InputFile> {
     }
 }
 
+const GB_NULL: u8 = 0;
+const GB_FALSE: u8 = 1;
+const GB_TRUE: u8 = 2;
+const GB_STRING: u8 = 3;
+
 #[repr(C)]
 struct InputValue {
     tag: u8,
@@ -94,14 +99,18 @@ struct InputValue {
 impl InputValue {
     fn value(&self) -> Result<Value, Reply> {
         match self.tag {
-            0 => Ok(Value::Null),
-            1 => Ok(Value::Bool(false)),
-            2 => Ok(Value::Bool(true)),
-            3 => Ok(Value::String(self.text.string()?)),
+            GB_NULL => Ok(Value::Null),
+            GB_FALSE => Ok(Value::Bool(false)),
+            GB_TRUE => Ok(Value::Bool(true)),
+            GB_STRING => Ok(Value::String(self.text.string()?)),
             _ => Err(Reply::Invalid("Invalid value tag")),
         }
     }
 }
+
+const GB_PRESENT: u8 = 0;
+const GB_EQUALS: u8 = 1;
+const GB_CHECK: u8 = 2;
 
 #[repr(C)]
 struct InputTask {
@@ -131,24 +140,31 @@ impl InputTask {
             completion: self.completion.value()?,
         };
         let criterion = match self.criterion {
-            0 => Some(Criterion::State {
+            GB_PRESENT => Some(Criterion::State {
                 predicate: Predicate::Present {
                     path: self.predicate_path.strings()?,
                 },
             }),
-            1 => Some(Criterion::State {
+            GB_EQUALS => Some(Criterion::State {
                 predicate: Predicate::Equals {
                     path: self.predicate_path.strings()?,
                     expected: self.expected.value()?,
                 },
             }),
-            2 => None,
+            GB_CHECK => None,
             _ => return Err(Reply::Invalid("Invalid criterion tag")),
         };
         Task::new(id, fixture, instruction, criterion, allowed, reference)
             .map_err(Reply::Validation)
     }
 }
+
+const GB_UNCHECKED: u8 = 0;
+const GB_PASSED: u8 = 1;
+const GB_FAILED: u8 = 2;
+const GB_INVALID_SUBMISSION: u8 = 3;
+const GB_TIMED_OUT: u8 = 4;
+const GB_HARNESS_ERROR: u8 = 5;
 
 #[repr(C)]
 struct InputVerification {
@@ -159,12 +175,12 @@ struct InputVerification {
 impl InputVerification {
     fn verification(&self) -> Result<Verification, Reply> {
         match self.tag {
-            0 => Ok(Verification::Unchecked),
-            1 => Ok(Verification::Passed),
-            2 => Ok(Verification::Failed),
-            3 => Ok(Verification::InvalidSubmission),
-            4 => Ok(Verification::TimedOut),
-            5 => Ok(Verification::HarnessError {
+            GB_UNCHECKED => Ok(Verification::Unchecked),
+            GB_PASSED => Ok(Verification::Passed),
+            GB_FAILED => Ok(Verification::Failed),
+            GB_INVALID_SUBMISSION => Ok(Verification::InvalidSubmission),
+            GB_TIMED_OUT => Ok(Verification::TimedOut),
+            GB_HARNESS_ERROR => Ok(Verification::HarnessError {
                 detail: self.detail.string()?,
             }),
             _ => Err(Reply::Invalid("Invalid verification tag")),
@@ -267,6 +283,11 @@ unsafe extern "C" fn genius_bench_go_grade(
     })
 }
 
+const GB_SCORES: u8 = 0;
+const GB_VALIDATION: u8 = 1;
+const GB_GRADING: u8 = 2;
+const GB_INVALID_INPUT: u8 = 3;
+
 #[repr(C)]
 struct ReplyInfo {
     tag: u8,
@@ -278,19 +299,19 @@ struct ReplyInfo {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn genius_bench_go_info(reply: *const Reply) -> ReplyInfo {
     let (tag, count, code, detail) = match unsafe { reply.as_ref() } {
-        Some(Reply::Scores(scores)) => (0, scores.len(), "", ""),
+        Some(Reply::Scores(scores)) => (GB_SCORES, scores.len(), "", ""),
         Some(Reply::Validation(failure)) => (
-            1,
+            GB_VALIDATION,
             failure.issues.len(),
             failure.case_id.as_deref().unwrap_or_default(),
             "",
         ),
         Some(Reply::Grading(failure)) => {
             let GradingFailure::VerificationHarnessError { detail } = failure;
-            (2, 0, failure.kind(), detail.as_str())
+            (GB_GRADING, 0, failure.kind(), detail.as_str())
         }
-        Some(Reply::Invalid(detail)) => (3, 0, "", *detail),
-        None => (3, 0, "", "Missing grading result"),
+        Some(Reply::Invalid(detail)) => (GB_INVALID_INPUT, 0, "", *detail),
+        None => (GB_INVALID_INPUT, 0, "", "Missing grading result"),
     };
     ReplyInfo {
         tag,
