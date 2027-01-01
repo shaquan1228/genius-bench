@@ -263,13 +263,11 @@ impl<C> Task<C> {
                 .map(Value::String)
                 .collect(),
         };
+        let [correctness_score, scope_score] = REQUIRED_SCORES;
         Assessment::All {
             checks: vec![
-                (REQUIRED_SCORES[0].into(), correctness),
-                (
-                    REQUIRED_SCORES[1].into(),
-                    Assessment::new(scope, observation),
-                ),
+                (correctness_score.into(), correctness),
+                (scope_score.into(), Assessment::new(scope, observation)),
             ],
         }
     }
