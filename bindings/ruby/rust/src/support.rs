@@ -178,35 +178,31 @@ pub(crate) fn named<T>(
 ) -> Result<Vec<(String, T)>, Error> {
     let mut names = Vec::new();
     let items = ruby.ary_new();
-    if let Some(mapping) = RHash::from_value(value) {
-        let entries = ruby.ary_new_capa(mapping.len() * 2);
-        mapping.foreach(|key: RValue, item: RValue| {
-            entries.push(key)?;
-            entries.push(item)?;
-            Ok(ForEach::Continue)
-        })?;
-        for index in (0..entries.len()).step_by(2) {
-            names.push(field_name(ruby, entries.entry(index as isize)?)?);
-            items.push(entries.entry::<RValue>(index as isize + 1)?)?;
-        }
-    } else {
-        let entries = RArray::from_value(value)
-            .ok_or_else(|| unexpected(ruby, "an Array of name and value pairs or a Hash", value))?
-            .dup();
-        for index in 0..entries.len() {
-            let entry = entries.entry::<RValue>(index as isize)?;
-            let pair = RArray::from_value(entry)
-                .filter(|pair| pair.len() == 2)
-                .ok_or_else(|| unexpected(ruby, "a name and value pair", entry))?;
-            names.push(field_name(ruby, pair.entry(0)?)?);
-            items.push(pair.entry::<RValue>(1)?)?;
-        }
+    for entry in name_value_pairs(ruby, value)? {
+        let pair = RArray::from_value(entry)
+            .filter(|pair| pair.len() == 2)
+            .ok_or_else(|| unexpected(ruby, "a name and value pair", entry))?;
+        names.push(field_name(ruby, pair.entry(0)?)?);
+        items.push(pair.entry::<RValue>(1)?)?;
     }
     names
         .into_iter()
-        .enumerate()
-        .map(|(index, name)| Ok((name, convert(items.entry(index as isize)?)?)))
+        .zip(items)
+        .map(|(name, item)| Ok((name, convert(item)?)))
         .collect()
+}
+
+fn name_value_pairs(ruby: &Ruby, value: RValue) -> Result<RArray, Error> {
+    let Some(mapping) = RHash::from_value(value) else {
+        return RArray::from_value(value)
+            .ok_or_else(|| unexpected(ruby, "an Array of name and value pairs or a Hash", value));
+    };
+    let pairs = ruby.ary_new_capa(mapping.len());
+    mapping.foreach(|name: RValue, item: RValue| {
+        pairs.push(ruby.ary_new_from_values(&[name, item]))?;
+        Ok(ForEach::Continue)
+    })?;
+    Ok(pairs)
 }
 
 fn field_name(ruby: &Ruby, key: RValue) -> Result<String, Error> {
