@@ -1,4 +1,4 @@
-use std::fmt;
+use std::{error::Error, fmt};
 
 /* Failures: a rejected declaration keeps every issue; a grading failure is a harness
 fault, kept apart from an incorrect candidate.
@@ -45,7 +45,7 @@ impl fmt::Display for ValidationFailure {
     }
 }
 
-impl std::error::Error for ValidationFailure {}
+impl Error for ValidationFailure {}
 
 /// Why [`Task::assess_with`](crate::Task::assess_with) produced no assessment.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -85,4 +85,4 @@ impl fmt::Display for GradingFailure {
     }
 }
 
-impl std::error::Error for GradingFailure {}
+impl Error for GradingFailure {}

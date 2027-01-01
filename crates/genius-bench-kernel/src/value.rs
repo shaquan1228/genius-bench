@@ -18,9 +18,9 @@ pub enum Value {
     /// A string.
     String(String),
     /// An ordered list.
-    List(Vec<Value>),
+    List(Vec<Self>),
     /// Named fields. When a name repeats, the first field wins.
-    Record(Vec<(String, Value)>),
+    Record(Vec<(String, Self)>),
 }
 
 impl Value {

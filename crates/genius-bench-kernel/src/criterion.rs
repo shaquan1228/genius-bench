@@ -155,7 +155,7 @@ impl Criterion {
 
     pub(crate) fn validate(&self, fixture_paths: &[&str], issues: &mut Vec<Issue>) {
         match self {
-            Criterion::Code { verifier } => {
+            Self::Code { verifier } => {
                 if verifier.inputs.is_empty() {
                     issues.push(Issue::new(
                         "verifier.inputs",
@@ -180,8 +180,8 @@ impl Criterion {
                 }
                 verifier.validate_configuration(issues);
             }
-            Criterion::Answer { rubric } => rubric.validate(issues),
-            Criterion::State { predicate } => {
+            Self::Answer { rubric } => rubric.validate(issues),
+            Self::State { predicate } => {
                 if !support::nests_within_limit(predicate.nesting_depth()) {
                     issues.push(Issue::new("predicate", "Predicate nesting exceeds limit"));
                 }
