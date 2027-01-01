@@ -20,14 +20,40 @@ pub struct Verifier {
 }
 
 impl Verifier {
-    pub(crate) fn artifact_paths(&self) -> impl Iterator<Item = &str> {
+    fn artifact_paths(&self) -> impl Iterator<Item = &str> {
         self.files
             .iter()
             .chain(&self.tools)
             .map(|file| file.path.as_str())
     }
 
-    pub(crate) fn validate_configuration(&self, issues: &mut Vec<Issue>) {
+    pub(crate) fn validate(&self, fixture_paths: &[&str], issues: &mut Vec<Issue>) {
+        if self.inputs.is_empty() {
+            issues.push(Issue::new(
+                "verifier.inputs",
+                "Verifier inputs cannot be empty",
+            ));
+        }
+        let missing_fixture_input = self
+            .inputs
+            .iter()
+            .any(|input| !fixture_paths.contains(&input.as_str()));
+        if missing_fixture_input {
+            issues.push(Issue::new(
+                "verifier.inputs",
+                "Criteria read files missing from the fixture",
+            ));
+        }
+        let artifacts_overlap_fixture = self
+            .artifact_paths()
+            .any(|path| fixture_paths.contains(&path));
+        if artifacts_overlap_fixture {
+            issues.push(Issue::new("verifier", "Verifier artifacts overlap fixture"));
+        }
+        self.validate_configuration(issues);
+    }
+
+    fn validate_configuration(&self, issues: &mut Vec<Issue>) {
         let paths = self
             .inputs
             .iter()
@@ -155,31 +181,7 @@ impl Criterion {
 
     pub(crate) fn validate(&self, fixture_paths: &[&str], issues: &mut Vec<Issue>) {
         match self {
-            Self::Code { verifier } => {
-                if verifier.inputs.is_empty() {
-                    issues.push(Issue::new(
-                        "verifier.inputs",
-                        "Verifier inputs cannot be empty",
-                    ));
-                }
-                let missing_fixture_input = verifier
-                    .inputs
-                    .iter()
-                    .any(|input| !fixture_paths.contains(&input.as_str()));
-                if missing_fixture_input {
-                    issues.push(Issue::new(
-                        "verifier.inputs",
-                        "Criteria read files missing from the fixture",
-                    ));
-                }
-                let artifacts_overlap_fixture = verifier
-                    .artifact_paths()
-                    .any(|path| fixture_paths.contains(&path));
-                if artifacts_overlap_fixture {
-                    issues.push(Issue::new("verifier", "Verifier artifacts overlap fixture"));
-                }
-                verifier.validate_configuration(issues);
-            }
+            Self::Code { verifier } => verifier.validate(fixture_paths, issues),
             Self::Answer { rubric } => rubric.validate(issues),
             Self::State { predicate } => {
                 if support::reaches_nesting_limit(predicate.nesting_depth()) {
