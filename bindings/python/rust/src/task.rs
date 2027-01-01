@@ -129,6 +129,22 @@ impl Hash for Task {
     }
 }
 
+fn declared_criterion(criterion: &Bound<'_, PyAny>) -> PyResult<Option<core::Criterion>> {
+    if let Ok(criterion) = criterion.extract::<Criterion>() {
+        let declared = core::Criterion::from(criterion);
+        if let core::Criterion::State { predicate } = &declared {
+            predicate::check_predicate_depth(predicate, 1)?;
+        }
+        return Ok(Some(declared));
+    }
+    if criterion.is_callable() && !criterion.is_instance_of::<PyType>() {
+        return Ok(None);
+    }
+    Err(PyTypeError::new_err(
+        "criterion must be a Criterion or a callable",
+    ))
+}
+
 impl Task {
     fn evaluate(&self, outcome: &Outcome, py: Python<'_>) -> PyResult<bool> {
         static CHECK_OUTCOME: PyOnceLock<Py<PyType>> = PyOnceLock::new();
@@ -167,18 +183,7 @@ impl Task {
         reference: Reference,
     ) -> PyResult<Self> {
         let py = criterion.py();
-        let declared = if let Ok(declared) = criterion.extract::<Criterion>() {
-            Some(core::Criterion::from(declared))
-        } else if criterion.is_callable() && !criterion.is_instance_of::<PyType>() {
-            None
-        } else {
-            return Err(PyTypeError::new_err(
-                "criterion must be a Criterion or a callable",
-            ));
-        };
-        if let Some(core::Criterion::State { predicate }) = &declared {
-            predicate::check_predicate_depth(predicate, 1)?;
-        }
+        let declared = declared_criterion(&criterion)?;
         let declaration = core::Task::new(
             id,
             file::core_files(fixture),
