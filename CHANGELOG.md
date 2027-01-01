@@ -13,6 +13,9 @@
   The bindings already rejected these values when converting them, except a
   deep reference completion, which Python now rejects when the `Task` is built
   instead of when its reference is graded.
+- Python and Ruby: building a `Task` with a predicate nested too deeply raises
+  `ValidationError`, like every other invalid declaration. It still inherits
+  from `ValueError` in Python and `ArgumentError` in Ruby.
 - Rust and Python: every public item is documented. The `missing_docs` lint
   and a stub test keep it that way. CONTRIBUTING now asks for API docstrings in
   each language's standard convention instead of forbidding them.

@@ -103,7 +103,7 @@ class TestNewWithAnInvalidDeclaration:
 
     def test_rejects_a_predicate_nested_past_the_limit(self):
         deep = nest(PRESENT, 255, lambda inner: k.Predicate.Not(check=inner))
-        with pytest.raises(ValueError, match="nesting"):
+        with pytest.raises(k.ValidationError, match="predicate: .*nesting"):
             build_task(criterion=build_state(deep))
 
     def test_rejects_a_completion_nested_past_the_limit(self):

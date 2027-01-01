@@ -6,12 +6,8 @@ use pyo3::IntoPyObjectExt;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
-pub(crate) fn check_predicate_depth(predicate: &core::Predicate, depth: usize) -> PyResult<()> {
-    support::check_depth(depth + predicate.nesting_depth(), "Predicate")
-}
-
 fn nested(predicate: core::Predicate) -> PyResult<core::Predicate> {
-    check_predicate_depth(&predicate, 1)?;
+    support::check_depth(1 + predicate.nesting_depth(), "Predicate")?;
     Ok(predicate)
 }
 

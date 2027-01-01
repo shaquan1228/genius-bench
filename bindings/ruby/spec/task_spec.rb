@@ -83,8 +83,8 @@ RSpec.describe GeniusBench::Task do
     context "with a predicate nested beyond the limit" do
       let(:deep) { nest(present, 255) { |inner| GeniusBench::Predicate::Not.new(check: inner) } }
 
-      it "raises ArgumentError" do
-        expect { build_task(criterion: build_state(deep)) }.to raise_error(ArgumentError, /nesting/)
+      it "raises ValidationError" do
+        expect { build_task(criterion: build_state(deep)) }.to raise_error(GeniusBench::ValidationError, /predicate: .*nesting/)
       end
     end
 

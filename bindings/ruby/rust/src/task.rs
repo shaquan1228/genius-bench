@@ -1,7 +1,6 @@
 use crate::support::{Wrapped, identity, wrapped};
 use crate::{
-    Assessment, Criterion, Outcome, Value, Verification, Verifier, failure, file, predicate,
-    support, value,
+    Assessment, Criterion, Outcome, Value, Verification, Verifier, failure, file, support, value,
 };
 use genius_bench_kernel as core;
 use magnus::prelude::*;
@@ -98,9 +97,6 @@ impl Wrapped for Task {
 
 fn declared_criterion(ruby: &Ruby, criterion: RValue) -> Result<Option<core::Criterion>, Error> {
     if let Ok(Criterion(declared)) = <&Criterion>::try_convert(criterion) {
-        if let core::Criterion::State { predicate } = declared {
-            predicate::check_predicate_depth(ruby, predicate, 1)?;
-        }
         return Ok(Some(declared.clone()));
     }
     if criterion.respond_to("call", false)? {

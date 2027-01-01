@@ -1,7 +1,7 @@
 use crate::support::Plain;
 use crate::{
     Assessment, Criterion, Outcome, SourceFile, Value, Verification, Verifier, failure, file,
-    predicate, support, value,
+    support, value,
 };
 use genius_bench_kernel as core;
 use pyo3::exceptions::PyTypeError;
@@ -131,11 +131,7 @@ impl Hash for Task {
 
 fn declared_criterion(criterion: &Bound<'_, PyAny>) -> PyResult<Option<core::Criterion>> {
     if let Ok(criterion) = criterion.extract::<Criterion>() {
-        let declared = core::Criterion::from(criterion);
-        if let core::Criterion::State { predicate } = &declared {
-            predicate::check_predicate_depth(predicate, 1)?;
-        }
-        return Ok(Some(declared));
+        return Ok(Some(criterion.into()));
     }
     if criterion.is_callable() && !criterion.is_instance_of::<PyType>() {
         return Ok(None);
