@@ -134,28 +134,29 @@ impl InputTask {
         let instruction = Instruction {
             prompt: self.prompt.string()?,
         };
-        let allowed = self.allowed_files.strings()?;
+        let allowed_files = self.allowed_files.strings()?;
         let reference = Reference {
             edits: self.edits.files()?,
             completion: self.completion.value()?,
         };
-        let criterion = match self.criterion {
-            GB_PRESENT => Some(Criterion::State {
-                predicate: Predicate::Present {
-                    path: self.predicate_path.strings()?,
-                },
-            }),
-            GB_EQUALS => Some(Criterion::State {
-                predicate: Predicate::Equals {
-                    path: self.predicate_path.strings()?,
-                    expected: self.expected.value()?,
-                },
-            }),
-            GB_CHECK => None,
+        let declared = self.declared_criterion()?;
+        Task::new(id, fixture, instruction, declared, allowed_files, reference)
+            .map_err(Reply::Validation)
+    }
+
+    fn declared_criterion(&self) -> Result<Option<Criterion>, Reply> {
+        let predicate = match self.criterion {
+            GB_PRESENT => Predicate::Present {
+                path: self.predicate_path.strings()?,
+            },
+            GB_EQUALS => Predicate::Equals {
+                path: self.predicate_path.strings()?,
+                expected: self.expected.value()?,
+            },
+            GB_CHECK => return Ok(None),
             _ => return Err(Reply::Invalid("Invalid criterion tag")),
         };
-        Task::new(id, fixture, instruction, criterion, allowed, reference)
-            .map_err(Reply::Validation)
+        Ok(Some(Criterion::State { predicate }))
     }
 }
 
