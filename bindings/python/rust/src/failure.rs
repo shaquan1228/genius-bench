@@ -42,7 +42,7 @@ pub(crate) fn validation_error(py: Python<'_>, failure: core::ValidationFailure)
         error.value(py).setattr("case_id", failure.case_id)?;
         error.value(py).setattr(
             "issues",
-            support::tuple(py, failure.issues.into_iter().map(Issue).collect())?,
+            support::tuple(py, failure.issues.into_iter().map(Issue))?,
         )?;
         Ok(())
     })();

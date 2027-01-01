@@ -120,6 +120,18 @@ pub(crate) fn values<'py>(py: Python<'py>, items: &[core::Value]) -> PyResult<Bo
     Ok(PyTuple::new(py, items.iter().cloned().map(Value::from))?.into_any())
 }
 
+pub(crate) fn named_values(
+    py: Python<'_>,
+    fields: &[(String, core::Value)],
+) -> PyResult<Py<PyTuple>> {
+    support::tuple(
+        py,
+        fields
+            .iter()
+            .map(|(name, value)| (name.clone(), Value::from(value.clone()))),
+    )
+}
+
 impl Plain for core::Value {
     fn plain(&self) -> core::Value {
         self.clone()

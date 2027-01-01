@@ -1,7 +1,7 @@
 use crate::support::Plain;
 use crate::{
-    Assessment, Criterion, Outcome, SourceFile, Value, Verification, Verifier, failure, predicate,
-    support, value,
+    Assessment, Criterion, Outcome, SourceFile, Value, Verification, Verifier, failure, file,
+    predicate, support, value,
 };
 use genius_bench_kernel as core;
 use pyo3::exceptions::PyTypeError;
@@ -66,13 +66,13 @@ impl Reference {
     #[pyo3(signature = (*, edits, completion))]
     fn new(edits: Vec<SourceFile>, completion: &Bound<'_, PyAny>) -> PyResult<Self> {
         Ok(Self(core::Reference {
-            edits: edits.into_iter().map(|file| file.0).collect(),
+            edits: file::core_files(edits),
             completion: value::host_value(completion)?,
         }))
     }
     #[getter]
     fn edits(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        support::tuple(py, self.0.edits.iter().cloned().map(SourceFile).collect())
+        file::files(py, &self.0.edits)
     }
     #[getter]
     fn completion(&self) -> Value {
@@ -102,7 +102,7 @@ impl Case {
     }
     #[getter]
     fn files(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        support::tuple(py, self.0.files.iter().cloned().map(SourceFile).collect())
+        file::files(py, &self.0.files)
     }
 }
 
@@ -181,7 +181,7 @@ impl Task {
         }
         let declaration = core::Task::new(
             id,
-            fixture.into_iter().map(|file| file.0).collect(),
+            file::core_files(fixture),
             instruction.0,
             declared,
             allowed_files,
@@ -206,15 +206,7 @@ impl Task {
     }
     #[getter]
     fn fixture(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        support::tuple(
-            py,
-            self.declaration
-                .fixture()
-                .iter()
-                .cloned()
-                .map(SourceFile)
-                .collect(),
-        )
+        file::files(py, self.declaration.fixture())
     }
     #[getter]
     fn instruction(&self) -> Instruction {

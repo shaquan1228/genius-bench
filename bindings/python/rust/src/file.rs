@@ -2,6 +2,7 @@ use crate::support::Plain;
 use crate::{support, value};
 use genius_bench_kernel as core;
 use pyo3::prelude::*;
+use pyo3::types::PyTuple;
 use std::hash::Hash;
 
 impl Plain for core::File {
@@ -11,6 +12,14 @@ impl Plain for core::File {
             ("contents", self.contents.plain()),
         ])
     }
+}
+
+pub(crate) fn files(py: Python<'_>, items: &[core::File]) -> PyResult<Py<PyTuple>> {
+    support::tuple(py, items.iter().cloned().map(SourceFile))
+}
+
+pub(crate) fn core_files(items: Vec<SourceFile>) -> Vec<core::File> {
+    items.into_iter().map(|file| file.0).collect()
 }
 
 #[pyclass(module = "genius_bench._native", frozen, eq, hash, from_py_object)]
