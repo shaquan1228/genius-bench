@@ -21,8 +21,8 @@ impl Issue {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 /// A rejected task declaration, with every issue found.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ValidationFailure {
     /// The task ID, when one was declared.
     pub case_id: Option<String>,
@@ -47,8 +47,8 @@ impl fmt::Display for ValidationFailure {
 
 impl std::error::Error for ValidationFailure {}
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 /// Why [`Task::assess_with`](crate::Task::assess_with) produced no assessment.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum AssessFailure<E> {
     /// The outcome could not be graded.
     Grading(GradingFailure),
@@ -56,8 +56,8 @@ pub enum AssessFailure<E> {
     Check(E),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 /// A harness fault that prevents grading, distinct from an incorrect candidate.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum GradingFailure {
     /// The harness failed to verify or bound the outcome.
     VerificationHarnessError {

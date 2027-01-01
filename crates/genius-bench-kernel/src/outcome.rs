@@ -6,8 +6,8 @@ open facts carry a tool trace, environment state, or anything else observed.
 https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
 https://docs.harborframework.com/tasks/verifier
 https://arxiv.org/abs/2506.07982 (tau2-bench: state, actions, and messages per episode) */
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 /// What verification found, kept typed so a harness fault never reads as a failed candidate.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Verification {
     /// The task has no verifier, or it was not run.
     Unchecked,
@@ -40,8 +40,8 @@ impl Verification {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Hash)]
 /// What the harness observed after a candidate ran.
+#[derive(Clone, Debug, PartialEq, Hash)]
 pub struct Outcome {
     /// Paths the candidate changed.
     pub changed_files: Vec<String>,
