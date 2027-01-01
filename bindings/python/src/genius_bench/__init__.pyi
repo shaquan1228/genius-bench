@@ -82,7 +82,7 @@ class Value:
         Raises:
             TypeError: The data contains an unsupported type.
             OverflowError: An integer does not fit in 64 bits.
-            ValueError: The data is cyclic or nests `NESTING_LIMIT` levels or more.
+            ValueError: The data is cyclic or nests more than `NESTING_LIMIT` levels.
         """
     @staticmethod
     def representable(*, value: object) -> bool:
@@ -457,7 +457,7 @@ class Outcome:
         facts: Other named observations, such as a tool trace or environment state.
 
     Raises:
-        ValueError: The response or a fact nests `NESTING_LIMIT` - 1 levels or more.
+        ValueError: The response or a fact nests `NESTING_LIMIT` levels or more.
     """
     def __new__(
         cls,
