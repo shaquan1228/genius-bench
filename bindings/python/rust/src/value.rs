@@ -16,71 +16,81 @@ fn convert(
     active: &mut HashSet<usize>,
     depth: usize,
 ) -> PyResult<core::Value> {
-    if let Ok(value) = value.extract::<PyRef<'_, Value>>() {
-        let value = core::Value::from(value.clone());
-        check_value_depth(&value, depth)?;
-        return Ok(value);
+    if let Some(native) = native_value(value, depth)? {
+        return Ok(native);
     }
-    if let Ok(record) = value.extract::<PyRef<'_, Record>>() {
-        support::check_depth(depth + 1, "Kernel value")?;
-        for (_, item) in &record.0.0 {
-            check_value_depth(item, depth + 1)?;
-        }
-        return Ok(core::Value::Record(record.0.0.clone()));
-    }
-    if value.is_none() {
-        return Ok(core::Value::Null);
-    }
-    if value.is_instance_of::<PyBool>() {
-        return Ok(core::Value::Bool(value.extract()?));
-    }
-    if value.is_instance_of::<PyInt>() {
-        return Ok(core::Value::Int(value.extract()?));
-    }
-    if value.is_instance_of::<PyFloat>() {
-        return Ok(core::Value::Float(value.extract()?));
-    }
-    if value.is_instance_of::<PyString>() {
-        return Ok(core::Value::String(value.extract()?));
+    if let Some(scalar) = scalar_value(value)? {
+        return Ok(scalar);
     }
     let address = value.as_ptr() as usize;
     if !active.insert(address) {
         return Err(PyValueError::new_err("Cyclic kernel value"));
     }
-    support::check_depth(depth + 1, "Kernel value")?;
-    let result = if let Ok(mapping) = value.cast::<PyDict>() {
-        mapping
-            .iter()
-            .collect::<Vec<_>>()
-            .into_iter()
-            .map(|(name, item)| {
-                Ok((
-                    name.extract::<String>()?,
-                    convert(&item, active, depth + 1)?,
-                ))
-            })
-            .collect::<PyResult<Vec<_>>>()
-            .map(core::Value::Record)
-    } else if value.is_instance_of::<PyList>() || value.is_instance_of::<PyTuple>() {
-        support::sequence_snapshot(value)?
-            .into_iter()
-            .map(|item| convert(&item, active, depth + 1))
-            .collect::<PyResult<Vec<_>>>()
-            .map(core::Value::List)
-    } else {
-        match value.getattr("__kernel_value__") {
-            Ok(method) => convert(&method.call0()?, active, depth + 1),
-            Err(error) if error.is_instance_of::<PyAttributeError>(value.py()) => {
-                Err(PyTypeError::new_err(format!(
-                    "Unsupported kernel value: {}",
-                    value.get_type().name()?
-                )))
-            }
-            Err(error) => Err(error),
-        }
-    };
+    let result = nested_value(value, active, depth + 1);
     active.remove(&address);
     result
+}
+
+fn native_value(value: &Bound<'_, PyAny>, depth: usize) -> PyResult<Option<core::Value>> {
+    let native = if let Ok(value) = value.extract::<Value>() {
+        core::Value::from(value)
+    } else if let Ok(record) = value.extract::<Record>() {
+        core::Value::from(record)
+    } else {
+        return Ok(None);
+    };
+    check_value_depth(&native, depth)?;
+    Ok(Some(native))
+}
+
+fn scalar_value(value: &Bound<'_, PyAny>) -> PyResult<Option<core::Value>> {
+    let scalar = if value.is_none() {
+        core::Value::Null
+    } else if value.is_instance_of::<PyBool>() {
+        core::Value::Bool(value.extract()?)
+    } else if value.is_instance_of::<PyInt>() {
+        core::Value::Int(value.extract()?)
+    } else if value.is_instance_of::<PyFloat>() {
+        core::Value::Float(value.extract()?)
+    } else if value.is_instance_of::<PyString>() {
+        core::Value::String(value.extract()?)
+    } else {
+        return Ok(None);
+    };
+    Ok(Some(scalar))
+}
+
+fn nested_value(
+    value: &Bound<'_, PyAny>,
+    active: &mut HashSet<usize>,
+    depth: usize,
+) -> PyResult<core::Value> {
+    support::check_depth(depth, "Kernel value")?;
+    if let Ok(mapping) = value.cast::<PyDict>() {
+        let snapshot: Vec<_> = mapping.iter().collect();
+        return snapshot
+            .into_iter()
+            .map(|(name, item)| Ok((name.extract()?, convert(&item, active, depth)?)))
+            .collect::<PyResult<_>>()
+            .map(core::Value::Record);
+    }
+    if value.is_instance_of::<PyList>() || value.is_instance_of::<PyTuple>() {
+        return support::sequence_snapshot(value)?
+            .into_iter()
+            .map(|item| convert(&item, active, depth))
+            .collect::<PyResult<_>>()
+            .map(core::Value::List);
+    }
+    match value.getattr("__kernel_value__") {
+        Ok(method) => convert(&method.call0()?, active, depth),
+        Err(error) if error.is_instance_of::<PyAttributeError>(value.py()) => {
+            Err(PyTypeError::new_err(format!(
+                "Unsupported kernel value: {}",
+                value.get_type().name()?
+            )))
+        }
+        Err(error) => Err(error),
+    }
 }
 
 pub(crate) fn host_value(value: &Bound<'_, PyAny>) -> PyResult<core::Value> {
