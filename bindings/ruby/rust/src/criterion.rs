@@ -1,5 +1,5 @@
 use crate::support::{Shape, Variants, define_variants, identity, sum_type, wrapped};
-use crate::{Predicate, SourceFile, file, support, value};
+use crate::{Predicate, file, support, value};
 use genius_bench_kernel as core;
 use magnus::prelude::*;
 use magnus::typed_data::Obj;
@@ -33,14 +33,8 @@ fn verifier_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Verifier>, Error> {
         ruby,
         Verifier(core::Verifier {
             inputs: support::texts(ruby, inputs)?,
-            files: support::objects::<SourceFile>(ruby, files)?
-                .into_iter()
-                .map(|file| file.0)
-                .collect(),
-            tools: support::objects::<SourceFile>(ruby, tools)?
-                .into_iter()
-                .map(|file| file.0)
-                .collect(),
+            files: file::core_files(ruby, files)?,
+            tools: file::core_files(ruby, tools)?,
             command: support::texts(ruby, command)?,
             stdin: support::text(ruby, stdin)?,
             timeout_seconds: support::integer(ruby, timeout_seconds)?,

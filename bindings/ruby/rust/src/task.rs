@@ -1,7 +1,7 @@
 use crate::support::{Wrapped, identity, wrapped};
 use crate::{
-    Assessment, Criterion, Outcome, SourceFile, Value, Verification, Verifier, failure, file,
-    predicate, support, value,
+    Assessment, Criterion, Outcome, Value, Verification, Verifier, failure, file, predicate,
+    support, value,
 };
 use genius_bench_kernel as core;
 use magnus::prelude::*;
@@ -38,10 +38,7 @@ fn reference_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Reference>, Error> 
     Ok(support::frozen(
         ruby,
         Reference(core::Reference {
-            edits: support::objects::<SourceFile>(ruby, edits)?
-                .into_iter()
-                .map(|file| file.0)
-                .collect(),
+            edits: file::core_files(ruby, edits)?,
             completion: value::host_value(ruby, completion)?,
         }),
     ))
@@ -138,10 +135,7 @@ fn task_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Task>, Error> {
     let declared = declared_criterion(ruby, criterion)?;
     let declaration = core::Task::new(
         support::text(ruby, id)?,
-        support::objects::<SourceFile>(ruby, fixture)?
-            .into_iter()
-            .map(|file| file.0)
-            .collect(),
+        file::core_files(ruby, fixture)?,
         instruction.0.clone(),
         declared,
         support::texts(ruby, allowed_files)?,
