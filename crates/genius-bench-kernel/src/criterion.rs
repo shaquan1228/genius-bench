@@ -107,7 +107,7 @@ impl Rubric {
         let too_deep = self
             .expected
             .iter()
-            .any(|(_, value)| !support::nests_within_limit(value.nesting_depth()));
+            .any(|(_, value)| support::reaches_nesting_limit(value.nesting_depth()));
         if too_deep {
             issues.push(Issue::new("rubric.expected", "Value nesting exceeds limit"));
         }
@@ -182,7 +182,7 @@ impl Criterion {
             }
             Self::Answer { rubric } => rubric.validate(issues),
             Self::State { predicate } => {
-                if !support::nests_within_limit(predicate.nesting_depth()) {
+                if support::reaches_nesting_limit(predicate.nesting_depth()) {
                     issues.push(Issue::new("predicate", "Predicate nesting exceeds limit"));
                 }
             }

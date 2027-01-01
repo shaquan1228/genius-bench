@@ -166,7 +166,7 @@ impl<C: Declares> Task<C> {
             ));
         }
 
-        if !support::nests_within_limit(reference.completion.nesting_depth()) {
+        if support::reaches_nesting_limit(reference.completion.nesting_depth()) {
             issues.push(Issue::new(
                 "reference.completion",
                 "Value nesting exceeds limit",

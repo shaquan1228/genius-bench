@@ -70,15 +70,13 @@ impl Outcome {
                 detail: detail.clone(),
             });
         }
-        let deepest = self
+        let too_deep = self
             .facts
             .iter()
             .map(|(_, value)| value)
             .chain([&self.response])
-            .map(Value::nesting_depth)
-            .max()
-            .unwrap_or(0);
-        if !support::nests_within_limit(deepest) {
+            .any(|value| support::reaches_nesting_limit(value.nesting_depth()));
+        if too_deep {
             return Err(GradingFailure::VerificationHarnessError {
                 detail: format!("Outcome nesting exceeds {} levels", crate::NESTING_LIMIT),
             });
