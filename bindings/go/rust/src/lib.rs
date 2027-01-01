@@ -3,6 +3,7 @@ use genius_bench_kernel::{
     Scores, Task as CoreTask, ValidationFailure, Value, Verification,
 };
 use std::{
+    convert::Infallible,
     mem::{offset_of, size_of},
     panic::{UnwindSafe, catch_unwind},
     ptr, slice, str,
@@ -275,12 +276,10 @@ unsafe extern "C" fn genius_bench_go_grade(
         let task = unsafe { task.as_ref() }.ok_or(Reply::Invalid("Missing task"))?;
         let input = unsafe { input.as_ref() }.ok_or(Reply::Invalid("Missing outcome"))?;
         let outcome = input.outcome()?;
-        task.assess_with(&outcome, |_| Ok(correct != 0))
-            .map(|assessment| Some(assessment.scores()))
-            .map_err(|failure| match failure {
-                AssessFailure::Grading(failure) => Reply::Grading(failure),
-                AssessFailure::Check(reply) => reply,
-            })
+        let assessment = task
+            .assess_with(&outcome, |_| Ok::<_, Infallible>(correct != 0))
+            .map_err(|AssessFailure::Grading(failure)| Reply::Grading(failure))?;
+        Ok(Some(assessment.scores()))
     })
 }
 
