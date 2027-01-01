@@ -99,6 +99,23 @@ impl Wrapped for Task {
     }
 }
 
+fn declared_criterion(ruby: &Ruby, criterion: RValue) -> Result<Option<core::Criterion>, Error> {
+    if let Ok(Criterion(declared)) = <&Criterion>::try_convert(criterion) {
+        if let core::Criterion::State { predicate } = declared {
+            predicate::check_predicate_depth(ruby, predicate, 1)?;
+        }
+        return Ok(Some(declared.clone()));
+    }
+    if criterion.respond_to("call", false)? {
+        return Ok(None);
+    }
+    Err(support::unexpected(
+        ruby,
+        "a Criterion or a #call check",
+        criterion,
+    ))
+}
+
 fn task_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Task>, Error> {
     let (id, fixture, instruction, criterion, allowed_files, reference): (
         RValue,
@@ -118,20 +135,7 @@ fn task_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Task>, Error> {
             "reference",
         ],
     )?;
-    let declared = if let Ok(criterion) = <&Criterion>::try_convert(criterion) {
-        if let core::Criterion::State { predicate } = &criterion.0 {
-            predicate::check_predicate_depth(ruby, predicate, 1)?;
-        }
-        Some(criterion.0.clone())
-    } else if criterion.respond_to("call", false)? {
-        None
-    } else {
-        return Err(support::unexpected(
-            ruby,
-            "a Criterion or a #call check",
-            criterion,
-        ));
-    };
+    let declared = declared_criterion(ruby, criterion)?;
     let declaration = core::Task::new(
         support::text(ruby, id)?,
         support::objects::<SourceFile>(ruby, fixture)?
