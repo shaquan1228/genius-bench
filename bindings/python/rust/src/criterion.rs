@@ -1,6 +1,6 @@
 use crate::predicate::Pred;
 use crate::support::{Plain, identity};
-use crate::{Predicate, SourceFile, Value, support, value};
+use crate::{Predicate, SourceFile, file, support, value};
 use genius_bench_kernel as core;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
@@ -68,8 +68,8 @@ impl Verifier {
     ) -> Self {
         Self(core::Verifier {
             inputs,
-            files: files.into_iter().map(|file| file.0).collect(),
-            tools: tools.into_iter().map(|file| file.0).collect(),
+            files: file::core_files(files),
+            tools: file::core_files(tools),
             command,
             stdin,
             timeout_seconds,
@@ -81,11 +81,11 @@ impl Verifier {
     }
     #[getter]
     fn files(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        support::tuple(py, self.0.files.iter().cloned().map(SourceFile).collect())
+        file::files(py, &self.0.files)
     }
     #[getter]
     fn tools(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        support::tuple(py, self.0.tools.iter().cloned().map(SourceFile).collect())
+        file::files(py, &self.0.tools)
     }
     #[getter]
     fn command(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
@@ -155,14 +155,7 @@ impl Rubric {
     }
     #[getter]
     fn expected(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        support::tuple(
-            py,
-            self.0
-                .expected
-                .iter()
-                .map(|(name, value)| (name.clone(), Value::from(value.clone())))
-                .collect(),
-        )
+        value::named_values(py, &self.0.expected)
     }
     #[getter]
     fn text_rule(&self) -> Option<TextRule> {

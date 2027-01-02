@@ -5,7 +5,7 @@ use pyo3::types::{PyList, PyTuple};
 
 pub(crate) fn tuple<'py, T: IntoPyObject<'py>>(
     py: Python<'py>,
-    items: Vec<T>,
+    items: impl IntoIterator<Item = T, IntoIter: ExactSizeIterator>,
 ) -> PyResult<Py<PyTuple>> {
     Ok(PyTuple::new(py, items)?.unbind())
 }

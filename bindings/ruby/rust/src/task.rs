@@ -1,7 +1,6 @@
 use crate::support::{Wrapped, identity, wrapped};
 use crate::{
-    Assessment, Criterion, Outcome, SourceFile, Value, Verification, Verifier, failure, file,
-    predicate, support, value,
+    Assessment, Criterion, Outcome, Value, Verification, Verifier, failure, file, support, value,
 };
 use genius_bench_kernel as core;
 use magnus::prelude::*;
@@ -38,10 +37,7 @@ fn reference_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Reference>, Error> 
     Ok(support::frozen(
         ruby,
         Reference(core::Reference {
-            edits: support::objects::<SourceFile>(ruby, edits)?
-                .into_iter()
-                .map(|file| file.0)
-                .collect(),
+            edits: file::core_files(ruby, edits)?,
             completion: value::host_value(ruby, completion)?,
         }),
     ))
@@ -99,6 +95,20 @@ impl Wrapped for Task {
     }
 }
 
+fn declared_criterion(ruby: &Ruby, criterion: RValue) -> Result<Option<core::Criterion>, Error> {
+    if let Ok(Criterion(declared)) = <&Criterion>::try_convert(criterion) {
+        return Ok(Some(declared.clone()));
+    }
+    if criterion.respond_to("call", false)? {
+        return Ok(None);
+    }
+    Err(support::unexpected(
+        ruby,
+        "a Criterion or a #call check",
+        criterion,
+    ))
+}
+
 fn task_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Task>, Error> {
     let (id, fixture, instruction, criterion, allowed_files, reference): (
         RValue,
@@ -118,26 +128,10 @@ fn task_new(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Task>, Error> {
             "reference",
         ],
     )?;
-    let declared = if let Ok(criterion) = <&Criterion>::try_convert(criterion) {
-        if let core::Criterion::State { predicate } = &criterion.0 {
-            predicate::check_predicate_depth(ruby, predicate, 1)?;
-        }
-        Some(criterion.0.clone())
-    } else if criterion.respond_to("call", false)? {
-        None
-    } else {
-        return Err(support::unexpected(
-            ruby,
-            "a Criterion or a #call check",
-            criterion,
-        ));
-    };
+    let declared = declared_criterion(ruby, criterion)?;
     let declaration = core::Task::new(
         support::text(ruby, id)?,
-        support::objects::<SourceFile>(ruby, fixture)?
-            .into_iter()
-            .map(|file| file.0)
-            .collect(),
+        file::core_files(ruby, fixture)?,
         instruction.0.clone(),
         declared,
         support::texts(ruby, allowed_files)?,

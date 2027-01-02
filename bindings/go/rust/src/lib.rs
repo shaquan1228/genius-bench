@@ -3,6 +3,7 @@ use genius_bench_kernel::{
     Scores, Task as CoreTask, ValidationFailure, Value, Verification,
 };
 use std::{
+    convert::Infallible,
     mem::{offset_of, size_of},
     panic::{UnwindSafe, catch_unwind},
     ptr, slice, str,
@@ -92,12 +93,17 @@ struct InputValue {
 }
 
 impl InputValue {
+    const NULL: u8 = 0;
+    const FALSE: u8 = 1;
+    const TRUE: u8 = 2;
+    const STRING: u8 = 3;
+
     fn value(&self) -> Result<Value, Reply> {
         match self.tag {
-            0 => Ok(Value::Null),
-            1 => Ok(Value::Bool(false)),
-            2 => Ok(Value::Bool(true)),
-            3 => Ok(Value::String(self.text.string()?)),
+            Self::NULL => Ok(Value::Null),
+            Self::FALSE => Ok(Value::Bool(false)),
+            Self::TRUE => Ok(Value::Bool(true)),
+            Self::STRING => Ok(Value::String(self.text.string()?)),
             _ => Err(Reply::Invalid("Invalid value tag")),
         }
     }
@@ -119,34 +125,39 @@ struct InputTask {
 type Task = CoreTask<Option<Criterion>>;
 
 impl InputTask {
+    const PRESENT: u8 = 0;
+    const EQUALS: u8 = 1;
+    const CHECK: u8 = 2;
+
     fn task(&self) -> Result<Task, Reply> {
         let id = self.id.string()?;
         let fixture = self.fixture.files()?;
         let instruction = Instruction {
             prompt: self.prompt.string()?,
         };
-        let allowed = self.allowed_files.strings()?;
+        let allowed_files = self.allowed_files.strings()?;
         let reference = Reference {
             edits: self.edits.files()?,
             completion: self.completion.value()?,
         };
-        let criterion = match self.criterion {
-            0 => Some(Criterion::State {
-                predicate: Predicate::Present {
-                    path: self.predicate_path.strings()?,
-                },
-            }),
-            1 => Some(Criterion::State {
-                predicate: Predicate::Equals {
-                    path: self.predicate_path.strings()?,
-                    expected: self.expected.value()?,
-                },
-            }),
-            2 => None,
+        let declared = self.declared_criterion()?;
+        Task::new(id, fixture, instruction, declared, allowed_files, reference)
+            .map_err(Reply::Validation)
+    }
+
+    fn declared_criterion(&self) -> Result<Option<Criterion>, Reply> {
+        let predicate = match self.criterion {
+            Self::PRESENT => Predicate::Present {
+                path: self.predicate_path.strings()?,
+            },
+            Self::EQUALS => Predicate::Equals {
+                path: self.predicate_path.strings()?,
+                expected: self.expected.value()?,
+            },
+            Self::CHECK => return Ok(None),
             _ => return Err(Reply::Invalid("Invalid criterion tag")),
         };
-        Task::new(id, fixture, instruction, criterion, allowed, reference)
-            .map_err(Reply::Validation)
+        Ok(Some(Criterion::State { predicate }))
     }
 }
 
@@ -157,14 +168,21 @@ struct InputVerification {
 }
 
 impl InputVerification {
+    const UNCHECKED: u8 = 0;
+    const PASSED: u8 = 1;
+    const FAILED: u8 = 2;
+    const INVALID_SUBMISSION: u8 = 3;
+    const TIMED_OUT: u8 = 4;
+    const HARNESS_ERROR: u8 = 5;
+
     fn verification(&self) -> Result<Verification, Reply> {
         match self.tag {
-            0 => Ok(Verification::Unchecked),
-            1 => Ok(Verification::Passed),
-            2 => Ok(Verification::Failed),
-            3 => Ok(Verification::InvalidSubmission),
-            4 => Ok(Verification::TimedOut),
-            5 => Ok(Verification::HarnessError {
+            Self::UNCHECKED => Ok(Verification::Unchecked),
+            Self::PASSED => Ok(Verification::Passed),
+            Self::FAILED => Ok(Verification::Failed),
+            Self::INVALID_SUBMISSION => Ok(Verification::InvalidSubmission),
+            Self::TIMED_OUT => Ok(Verification::TimedOut),
+            Self::HARNESS_ERROR => Ok(Verification::HarnessError {
                 detail: self.detail.string()?,
             }),
             _ => Err(Reply::Invalid("Invalid verification tag")),
@@ -258,12 +276,10 @@ unsafe extern "C" fn genius_bench_go_grade(
         let task = unsafe { task.as_ref() }.ok_or(Reply::Invalid("Missing task"))?;
         let input = unsafe { input.as_ref() }.ok_or(Reply::Invalid("Missing outcome"))?;
         let outcome = input.outcome()?;
-        task.assess_with(&outcome, |_| Ok(correct != 0))
-            .map(|assessment| Some(assessment.scores()))
-            .map_err(|failure| match failure {
-                AssessFailure::Grading(failure) => Reply::Grading(failure),
-                AssessFailure::Check(reply) => reply,
-            })
+        let assessment = task
+            .assess_with(&outcome, |_| Ok::<_, Infallible>(correct != 0))
+            .map_err(|AssessFailure::Grading(failure)| Reply::Grading(failure))?;
+        Ok(Some(assessment.scores()))
     })
 }
 
@@ -275,22 +291,29 @@ struct ReplyInfo {
     detail: Text,
 }
 
+impl ReplyInfo {
+    const SCORES: u8 = 0;
+    const VALIDATION: u8 = 1;
+    const GRADING: u8 = 2;
+    const INVALID_INPUT: u8 = 3;
+}
+
 #[unsafe(no_mangle)]
 unsafe extern "C" fn genius_bench_go_info(reply: *const Reply) -> ReplyInfo {
     let (tag, count, code, detail) = match unsafe { reply.as_ref() } {
-        Some(Reply::Scores(scores)) => (0, scores.len(), "", ""),
+        Some(Reply::Scores(scores)) => (ReplyInfo::SCORES, scores.len(), "", ""),
         Some(Reply::Validation(failure)) => (
-            1,
+            ReplyInfo::VALIDATION,
             failure.issues.len(),
             failure.case_id.as_deref().unwrap_or_default(),
             "",
         ),
         Some(Reply::Grading(failure)) => {
             let GradingFailure::VerificationHarnessError { detail } = failure;
-            (2, 0, failure.kind(), detail.as_str())
+            (ReplyInfo::GRADING, 0, failure.kind(), detail.as_str())
         }
-        Some(Reply::Invalid(detail)) => (3, 0, "", *detail),
-        None => (3, 0, "", "Missing grading result"),
+        Some(Reply::Invalid(detail)) => (ReplyInfo::INVALID_INPUT, 0, "", *detail),
+        None => (ReplyInfo::INVALID_INPUT, 0, "", "Missing grading result"),
     };
     ReplyInfo {
         tag,
@@ -348,21 +371,21 @@ mod tests {
             predicate_path: (&[][..]).into(),
             allowed_files: (&[][..]).into(),
             completion: InputValue {
-                tag: 0,
+                tag: InputValue::NULL,
                 text: "".into(),
             },
             expected: InputValue {
-                tag: 0,
+                tag: InputValue::NULL,
                 text: "".into(),
             },
-            criterion: 0,
+            criterion: InputTask::PRESENT,
         };
         let mut task = ptr::dangling_mut();
         unsafe {
             let reply = genius_bench_go_new_task(&input, &mut task);
             assert!(task.is_null());
             let info = genius_bench_go_info(reply);
-            assert_eq!((info.tag, info.count), (1, 1));
+            assert_eq!((info.tag, info.count), (ReplyInfo::VALIDATION, 1));
             assert_eq!(info.code.read().unwrap(), b"bad/id");
             let issue = genius_bench_go_get_row(reply, 0);
             assert_eq!(issue.name.read().unwrap(), b"id");
@@ -378,7 +401,7 @@ mod tests {
             let reply = genius_bench_go_new_task(ptr::null(), &mut task);
             assert!(task.is_null());
             let info = genius_bench_go_info(reply);
-            assert_eq!(info.tag, 3);
+            assert_eq!(info.tag, ReplyInfo::INVALID_INPUT);
             assert!(info.code.data.is_null());
             assert_eq!(info.detail.read().unwrap(), b"Missing task declaration");
             genius_bench_go_free_result(reply);

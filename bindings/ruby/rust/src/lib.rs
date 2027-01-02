@@ -10,7 +10,6 @@ mod value;
 
 use assessment::Assessment;
 use criterion::{Criterion, Verifier};
-use file::SourceFile;
 use genius_bench_kernel as core;
 use magnus::prelude::*;
 use magnus::{Error, RString, Ruby, function};

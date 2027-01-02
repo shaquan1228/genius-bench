@@ -38,6 +38,11 @@ pub(crate) fn files(ruby: &Ruby, items: &[core::File]) -> Result<RArray, Error> 
     )
 }
 
+pub(crate) fn core_files(ruby: &Ruby, value: RValue) -> Result<Vec<core::File>, Error> {
+    let files = support::objects::<SourceFile>(ruby, value)?;
+    Ok(files.into_iter().map(|file| file.0).collect())
+}
+
 pub(crate) fn define(ruby: &Ruby, module: RModule) -> Result<(), Error> {
     let object = ruby.class_object();
 

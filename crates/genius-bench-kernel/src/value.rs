@@ -2,7 +2,10 @@
 state goals over files, tool traces, database state, or structured replies alike.
 https://arxiv.org/abs/2406.12045 (tau-bench grades a final database state)
 https://arxiv.org/abs/2307.13854 (WebArena grades answers and located page state) */
-use std::hash::{Hash, Hasher};
+use std::{
+    collections::BTreeMap,
+    hash::{Hash, Hasher},
+};
 
 /// A JSON-shaped value used for responses, facts, expectations, and observations.
 #[derive(Clone, Debug)]
@@ -18,9 +21,9 @@ pub enum Value {
     /// A string.
     String(String),
     /// An ordered list.
-    List(Vec<Value>),
+    List(Vec<Self>),
     /// Named fields. When a name repeats, the first field wins.
-    Record(Vec<(String, Value)>),
+    Record(Vec<(String, Self)>),
 }
 
 impl Value {
@@ -54,19 +57,20 @@ impl Value {
     /// Returns how many lists and records nest inside one another, counting this value.
     pub fn nesting_depth(&self) -> usize {
         let mut deepest = 0;
-        let mut pending = vec![(self, 0)];
+        let mut pending = vec![(self, 1)];
         while let Some((value, depth)) = pending.pop() {
             match value {
                 Self::List(items) => {
-                    deepest = deepest.max(depth + 1);
                     pending.extend(items.iter().map(|item| (item, depth + 1)));
                 }
                 Self::Record(fields) => {
-                    deepest = deepest.max(depth + 1);
                     pending.extend(fields.iter().map(|(_, item)| (item, depth + 1)));
                 }
-                _ => {}
+                Self::Null | Self::Bool(_) | Self::Int(_) | Self::Float(_) | Self::String(_) => {
+                    continue;
+                }
             }
+            deepest = deepest.max(depth);
         }
         deepest
     }
@@ -81,18 +85,19 @@ impl Value {
             (Self::String(left), Self::String(right)) => left == right,
             (Self::List(left), Self::List(right)) => left == right,
             (Self::Record(left), Self::Record(right)) => {
-                fn first(fields: &[(String, Value)]) -> std::collections::BTreeMap<&str, &Value> {
-                    let mut unique = std::collections::BTreeMap::new();
-                    for (name, value) in fields {
-                        unique.entry(name.as_str()).or_insert(value);
-                    }
-                    unique
-                }
-                first(left) == first(right)
+                fields_by_name(left) == fields_by_name(right)
             }
             _ => false,
         }
     }
+}
+
+fn fields_by_name(fields: &[(String, Value)]) -> BTreeMap<&str, &Value> {
+    let mut first_fields = BTreeMap::new();
+    for (name, value) in fields {
+        first_fields.entry(name.as_str()).or_insert(value);
+    }
+    first_fields
 }
 
 impl PartialEq for Value {
@@ -125,13 +130,7 @@ impl Hash for Value {
                 .hash(state),
             Self::String(value) => value.hash(state),
             Self::List(items) => items.hash(state),
-            Self::Record(fields) => {
-                let mut unique = std::collections::BTreeMap::new();
-                for (name, value) in fields {
-                    unique.entry(name.as_str()).or_insert(value);
-                }
-                unique.hash(state);
-            }
+            Self::Record(fields) => fields_by_name(fields).hash(state),
         }
     }
 }

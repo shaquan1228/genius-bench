@@ -121,14 +121,7 @@ impl Outcome {
     }
     #[getter]
     fn facts(&self, py: Python<'_>) -> PyResult<Py<PyTuple>> {
-        support::tuple(
-            py,
-            self.0
-                .facts
-                .iter()
-                .map(|(name, value)| (name.clone(), Value::from(value.clone())))
-                .collect(),
-        )
+        value::named_values(py, &self.0.facts)
     }
     fn observation(&self) -> Value {
         self.0.observation().into()

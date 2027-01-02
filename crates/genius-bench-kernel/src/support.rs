@@ -1,7 +1,26 @@
+use std::collections::BTreeSet;
+
 pub(crate) fn word_count(text: &str) -> i64 {
-    text.split(|c| matches!(c, '\u{9}'..='\u{d}' | '\u{1c}'..='\u{20}' | '\u{85}' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}'))
+    text.split(is_word_separator)
         .filter(|word| !word.is_empty())
         .count() as i64
+}
+
+fn is_word_separator(character: char) -> bool {
+    matches!(
+        character,
+        '\u{9}'..='\u{d}'
+            | '\u{1c}'..='\u{20}'
+            | '\u{85}'
+            | '\u{a0}'
+            | '\u{1680}'
+            | '\u{2000}'..='\u{200a}'
+            | '\u{2028}'
+            | '\u{2029}'
+            | '\u{202f}'
+            | '\u{205f}'
+            | '\u{3000}'
+    )
 }
 
 pub(crate) fn valid_name(name: &str) -> bool {
@@ -12,10 +31,10 @@ pub(crate) fn valid_name(name: &str) -> bool {
 }
 
 pub(crate) fn unique<'a>(values: impl IntoIterator<Item = &'a str>) -> bool {
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = BTreeSet::new();
     values.into_iter().all(|item| seen.insert(item))
 }
 
-pub(crate) fn nests_within_limit(depth: usize) -> bool {
-    depth < crate::NESTING_LIMIT
+pub(crate) fn reaches_nesting_limit(depth: usize) -> bool {
+    depth >= crate::NESTING_LIMIT
 }

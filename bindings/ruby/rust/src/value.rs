@@ -5,9 +5,9 @@ use magnus::prelude::*;
 use magnus::rb_sys::AsRawValue;
 use magnus::typed_data::Obj;
 use magnus::{
-    Error, Float, Integer, IntoValue, RArray, RHash, RModule, RString, Ruby, Value as RValue,
-    function, method,
+    Error, Float, IntoValue, RArray, RHash, RModule, Ruby, Value as RValue, function, method,
 };
+use rb_sys::{RB_TYPE, ruby_value_type::*};
 use std::collections::HashSet;
 use std::fmt;
 
@@ -19,71 +19,91 @@ pub(crate) fn check_value_depth(
     support::check_depth(ruby, depth + value.nesting_depth(), "Kernel value")
 }
 
-pub(crate) fn convert(
+fn convert(
     ruby: &Ruby,
     value: RValue,
     active: &mut HashSet<usize>,
     depth: usize,
 ) -> Result<core::Value, Error> {
-    let native = <&Value>::try_convert(value)
-        .map(Wrapped::inner)
-        .or_else(|_| <&Record>::try_convert(value).map(Wrapped::inner));
-    if let Ok(native) = native {
-        check_value_depth(ruby, native, depth)?;
-        return Ok(native.clone());
+    if let Some(native) = native_value(ruby, value, depth)? {
+        return Ok(native);
     }
-    if value.is_nil() {
-        return Ok(core::Value::Null);
+    if let Some(scalar) = scalar_value(value)? {
+        return Ok(scalar);
     }
-    if value.is_kind_of(ruby.class_true_class()) {
-        return Ok(core::Value::Bool(true));
-    }
-    if value.is_kind_of(ruby.class_false_class()) {
-        return Ok(core::Value::Bool(false));
-    }
-    if let Some(number) = Integer::from_value(value) {
-        return Ok(core::Value::Int(number.to_i64()?));
-    }
-    if let Some(number) = Float::from_value(value) {
-        return Ok(core::Value::Float(number.to_f64()));
-    }
-    if let Some(text) = RString::from_value(value) {
-        return Ok(core::Value::String(text.to_string()?));
-    }
-    support::check_depth(ruby, depth + 1, "Kernel value")?;
+    let child_depth = depth + 1;
+    support::check_depth(ruby, child_depth, "Kernel value")?;
     let address = value.as_raw() as usize;
     if !active.insert(address) {
         return Err(support::argument_error(ruby, "Cyclic kernel value".into()));
     }
-    let result = (|| {
-        if RHash::from_value(value).is_some() {
-            let fields =
-                support::named(ruby, value, |item| convert(ruby, item, active, depth + 1))?;
-            let mut names = HashSet::new();
-            for (name, _) in &fields {
-                if !names.insert(name) {
-                    return Err(support::argument_error(
-                        ruby,
-                        format!("Duplicate record field: {name}"),
-                    ));
-                }
-            }
-            Ok(core::Value::Record(fields))
-        } else if let Some(items) = RArray::from_value(value) {
-            let items = items.dup();
-            (0..items.len())
-                .map(|index| convert(ruby, items.entry(index as isize)?, active, depth + 1))
-                .collect::<Result<Vec<_>, Error>>()
-                .map(core::Value::List)
-        } else if value.respond_to("to_kernel_value", false)? {
-            let inner: RValue = value.funcall("to_kernel_value", ())?;
-            convert(ruby, inner, active, depth + 1)
-        } else {
-            Err(support::unexpected(ruby, "a kernel value", value))
-        }
-    })();
+    let result = nested_value(ruby, value, active, child_depth);
     active.remove(&address);
     result
+}
+
+fn native_value(ruby: &Ruby, value: RValue, depth: usize) -> Result<Option<core::Value>, Error> {
+    let native = if let Ok(value) = <&Value>::try_convert(value) {
+        &value.0
+    } else if let Ok(record) = <&Record>::try_convert(value) {
+        &record.0
+    } else {
+        return Ok(None);
+    };
+    check_value_depth(ruby, native, depth)?;
+    Ok(Some(native.clone()))
+}
+
+fn scalar_value(value: RValue) -> Result<Option<core::Value>, Error> {
+    // SAFETY: Magnus supplied a live Ruby value on the Ruby thread.
+    let kind = unsafe { RB_TYPE(value.as_raw()) };
+    let scalar = match kind {
+        RUBY_T_NIL => core::Value::Null,
+        RUBY_T_TRUE => core::Value::Bool(true),
+        RUBY_T_FALSE => core::Value::Bool(false),
+        RUBY_T_FIXNUM | RUBY_T_BIGNUM => core::Value::Int(i64::try_convert(value)?),
+        RUBY_T_FLOAT => core::Value::Float(Float::try_convert(value)?.to_f64()),
+        RUBY_T_STRING => core::Value::String(String::try_convert(value)?),
+        _ => return Ok(None),
+    };
+    Ok(Some(scalar))
+}
+
+fn nested_value(
+    ruby: &Ruby,
+    value: RValue,
+    active: &mut HashSet<usize>,
+    depth: usize,
+) -> Result<core::Value, Error> {
+    if RHash::from_value(value).is_some() {
+        let fields = support::named(ruby, value, |item| convert(ruby, item, active, depth))?;
+        reject_repeated_names(ruby, &fields)?;
+        return Ok(core::Value::Record(fields));
+    }
+    if let Some(items) = RArray::from_value(value) {
+        return items
+            .into_iter()
+            .map(|item| convert(ruby, item, active, depth))
+            .collect::<Result<_, Error>>()
+            .map(core::Value::List);
+    }
+    if value.respond_to("to_kernel_value", false)? {
+        return convert(ruby, value.funcall("to_kernel_value", ())?, active, depth);
+    }
+    Err(support::unexpected(ruby, "a kernel value", value))
+}
+
+fn reject_repeated_names(ruby: &Ruby, fields: &[(String, core::Value)]) -> Result<(), Error> {
+    let mut names = HashSet::new();
+    for (name, _) in fields {
+        if !names.insert(name) {
+            return Err(support::argument_error(
+                ruby,
+                format!("Duplicate record field: {name}"),
+            ));
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn host_value(ruby: &Ruby, value: RValue) -> Result<core::Value, Error> {
@@ -91,17 +111,17 @@ pub(crate) fn host_value(ruby: &Ruby, value: RValue) -> Result<core::Value, Erro
 }
 
 pub(crate) fn host_values(ruby: &Ruby, value: RValue) -> Result<Vec<core::Value>, Error> {
-    let items = support::list(ruby, value)?;
-    (0..items.len())
-        .map(|index| host_value(ruby, items.entry(index as isize)?))
+    support::list(ruby, value)?
+        .into_iter()
+        .map(|item| host_value(ruby, item))
         .collect()
 }
 
 fn host_items(ruby: &Ruby, value: RValue) -> Result<Vec<core::Value>, Error> {
-    let items = support::list(ruby, value)?;
     let mut active = HashSet::new();
-    (0..items.len())
-        .map(|index| convert(ruby, items.entry(index as isize)?, &mut active, 1))
+    support::list(ruby, value)?
+        .into_iter()
+        .map(|item| convert(ruby, item, &mut active, 1))
         .collect()
 }
 
@@ -204,10 +224,7 @@ fn value_to_ruby(ruby: &Ruby, this: &Value) -> Result<RValue, Error> {
 
 fn value_from_ruby(ruby: &Ruby, args: &[RValue]) -> Result<Obj<Value>, Error> {
     let (value,): (RValue,) = support::required(args, &["value"])?;
-    Ok(support::frozen(
-        ruby,
-        Value(convert(ruby, value, &mut HashSet::new(), 0)?),
-    ))
+    Ok(support::frozen(ruby, Value(host_value(ruby, value)?)))
 }
 
 pub(crate) fn values(ruby: &Ruby, items: &[core::Value]) -> Result<RArray, Error> {

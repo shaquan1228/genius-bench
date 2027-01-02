@@ -37,26 +37,29 @@ impl Issue {
 }
 
 pub(crate) fn validation_error(py: Python<'_>, failure: core::ValidationFailure) -> PyErr {
+    match build_validation_error(py, failure) {
+        Ok(error) | Err(error) => error,
+    }
+}
+
+fn build_validation_error(py: Python<'_>, failure: core::ValidationFailure) -> PyResult<PyErr> {
     let error = ValidationError::new_err(failure.to_string());
-    let result = (|| -> PyResult<()> {
-        error.value(py).setattr("case_id", failure.case_id)?;
-        error.value(py).setattr(
-            "issues",
-            support::tuple(py, failure.issues.into_iter().map(Issue).collect())?,
-        )?;
-        Ok(())
-    })();
-    result.err().unwrap_or(error)
+    let issues = support::tuple(py, failure.issues.into_iter().map(Issue))?;
+    error.value(py).setattr("case_id", failure.case_id)?;
+    error.value(py).setattr("issues", issues)?;
+    Ok(error)
 }
 
 pub(crate) fn grading_error(py: Python<'_>, failure: core::GradingFailure) -> PyErr {
+    match build_grading_error(py, failure) {
+        Ok(error) | Err(error) => error,
+    }
+}
+
+fn build_grading_error(py: Python<'_>, failure: core::GradingFailure) -> PyResult<PyErr> {
     let error = GradingError::new_err(failure.to_string());
-    let kind = failure.kind();
+    error.value(py).setattr("failure", failure.kind())?;
     let core::GradingFailure::VerificationHarnessError { detail } = failure;
-    let result = (|| -> PyResult<()> {
-        error.value(py).setattr("failure", kind)?;
-        error.value(py).setattr("detail", detail)?;
-        Ok(())
-    })();
-    result.err().unwrap_or(error)
+    error.value(py).setattr("detail", detail)?;
+    Ok(error)
 }

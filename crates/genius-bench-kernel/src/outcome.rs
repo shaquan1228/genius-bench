@@ -6,8 +6,8 @@ open facts carry a tool trace, environment state, or anything else observed.
 https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
 https://docs.harborframework.com/tasks/verifier
 https://arxiv.org/abs/2506.07982 (tau2-bench: state, actions, and messages per episode) */
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 /// What verification found, kept typed so a harness fault never reads as a failed candidate.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Verification {
     /// The task has no verifier, or it was not run.
     Unchecked,
@@ -40,8 +40,8 @@ impl Verification {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Hash)]
 /// What the harness observed after a candidate ran.
+#[derive(Clone, Debug, PartialEq, Hash)]
 pub struct Outcome {
     /// Paths the candidate changed.
     pub changed_files: Vec<String>,
@@ -70,15 +70,13 @@ impl Outcome {
                 detail: detail.clone(),
             });
         }
-        let deepest = self
+        let too_deep = self
             .facts
             .iter()
             .map(|(_, value)| value)
             .chain([&self.response])
-            .map(Value::nesting_depth)
-            .max()
-            .unwrap_or(0);
-        if !support::nests_within_limit(deepest) {
+            .any(|value| support::reaches_nesting_limit(value.nesting_depth()));
+        if too_deep {
             return Err(GradingFailure::VerificationHarnessError {
                 detail: format!("Outcome nesting exceeds {} levels", crate::NESTING_LIMIT),
             });

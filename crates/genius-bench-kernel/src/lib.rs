@@ -60,7 +60,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const SOURCE_HASH: &str = env!("SEMANTIC_CORE_SOURCE_HASH");
 /// The score names every task grade reports, in order.
 pub const REQUIRED_SCORES: [&str; 2] = ["correctness", "scope"];
-/// The deepest nesting of lists, records, or predicates a task or outcome may use.
+/// The nesting depth that tasks and outcomes must stay below, for values and predicates.
 pub const NESTING_LIMIT: usize = 256;
 
 /// Returns [`VERSION`].

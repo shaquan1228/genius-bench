@@ -11,11 +11,11 @@ are in tau-bench and AgentDojo.
 https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
 https://huggingface.co/docs/lighteval/v0.13.0/package_reference/doc
 https://arxiv.org/abs/2406.13352 */
-#[derive(Clone, Debug, PartialEq, Hash)]
 /// A validated task declaration, generic over its criterion.
 ///
 /// `C` is a declarative [`Criterion`], a function from [`Outcome`] to `bool`, or,
 /// for bindings, `Option<Criterion>` graded through [`Task::assess_with`].
+#[derive(Clone, Debug, PartialEq, Hash)]
 pub struct Task<C = Criterion> {
     id: String,
     fixture: Vec<File>,
@@ -27,8 +27,8 @@ pub struct Task<C = Criterion> {
 
 /* Instruction: the task input, mapping to lighteval's query and OpenAI eval inputs.
 https://huggingface.co/docs/lighteval/main/en/package_reference/doc */
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 /// The prompt given to the candidate.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Instruction {
     /// The prompt text.
     pub prompt: String,
@@ -36,8 +36,8 @@ pub struct Instruction {
 
 /* Reference: reference edits and completion for offline validation.
 https://evalscope.readthedocs.io/en/latest/advanced_guides/custom_dataset/llm.html */
-#[derive(Clone, Debug, PartialEq, Hash)]
 /// A known-good answer, used to check that a task can be passed.
+#[derive(Clone, Debug, PartialEq, Hash)]
 pub struct Reference {
     /// Files as a correct candidate would leave them.
     pub edits: Vec<File>,
@@ -45,8 +45,8 @@ pub struct Reference {
     pub completion: Value,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 /// The public part of a task: what a candidate may see.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Case {
     /// The task ID.
     pub case_id: String,
@@ -166,7 +166,7 @@ impl<C: Declares> Task<C> {
             ));
         }
 
-        if !support::nests_within_limit(reference.completion.nesting_depth()) {
+        if support::reaches_nesting_limit(reference.completion.nesting_depth()) {
             issues.push(Issue::new(
                 "reference.completion",
                 "Value nesting exceeds limit",
@@ -200,7 +200,15 @@ impl<C: Declares> Task<C> {
 
     /// Returns the public case, leaving out private checks and the reference.
     pub fn project(&self) -> Case {
-        self.projected_case(self.checks())
+        let mut files = self.fixture.clone();
+        if let Some(verifier) = self.checks() {
+            files.extend(verifier.tools.iter().cloned());
+        }
+        Case {
+            case_id: self.id.clone(),
+            prompt: self.instruction.prompt.clone(),
+            files,
+        }
     }
 }
 
@@ -245,18 +253,6 @@ impl<C> Task<C> {
         }
     }
 
-    fn projected_case(&self, verifier: Option<&Verifier>) -> Case {
-        let mut files = self.fixture.clone();
-        if let Some(verifier) = verifier {
-            files.extend(verifier.tools.iter().cloned());
-        }
-        Case {
-            case_id: self.id.clone(),
-            prompt: self.instruction.prompt.clone(),
-            files,
-        }
-    }
-
     fn assessment(&self, observation: Value, correctness: Assessment) -> Assessment {
         let scope = Predicate::Within {
             path: vec!["changed_files".into()],
@@ -267,13 +263,11 @@ impl<C> Task<C> {
                 .map(Value::String)
                 .collect(),
         };
+        let [correctness_score, scope_score] = REQUIRED_SCORES;
         Assessment::All {
             checks: vec![
-                (REQUIRED_SCORES[0].into(), correctness),
-                (
-                    REQUIRED_SCORES[1].into(),
-                    Assessment::new(scope, observation),
-                ),
+                (correctness_score.into(), correctness),
+                (scope_score.into(), Assessment::new(scope, observation)),
             ],
         }
     }

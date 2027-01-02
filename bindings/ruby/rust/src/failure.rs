@@ -30,49 +30,39 @@ fn issue_message(ruby: &Ruby, this: &Issue) -> RString {
 }
 
 pub(crate) fn validation_error(ruby: &Ruby, failure: core::ValidationFailure) -> Error {
-    let class = ruby.get_inner(&VALIDATION_ERROR);
-    let message = failure.to_string();
-    let build = || -> Result<Error, Error> {
-        let exception = class.new_instance((message.as_str(),))?;
-        let object = RObject::try_convert(exception.as_value())?;
-        object.ivar_set(
-            "@case_id",
-            failure
-                .case_id
-                .as_deref()
-                .map(|id| support::string(ruby, id)),
-        )?;
-        object.ivar_set(
-            "@issues",
-            support::array(
-                ruby,
-                failure
-                    .issues
-                    .iter()
-                    .map(|issue| support::frozen(ruby, Issue(issue.clone()))),
-            )?,
-        )?;
-        Ok(exception.into())
-    };
-    match build() {
+    match build_validation_error(ruby, failure) {
         Ok(error) | Err(error) => error,
     }
 }
 
+fn build_validation_error(ruby: &Ruby, failure: core::ValidationFailure) -> Result<Error, Error> {
+    let class = ruby.get_inner(&VALIDATION_ERROR);
+    let exception = class.new_instance((failure.to_string(),))?;
+    let object = RObject::try_convert(exception.as_value())?;
+    let case_id = failure.case_id.map(|id| support::string(ruby, &id));
+    object.ivar_set("@case_id", case_id)?;
+    let issues = failure
+        .issues
+        .into_iter()
+        .map(|issue| support::frozen(ruby, Issue(issue)));
+    object.ivar_set("@issues", support::array(ruby, issues)?)?;
+    Ok(exception.into())
+}
+
 pub(crate) fn grading_error(ruby: &Ruby, failure: core::GradingFailure) -> Error {
-    let class = ruby.get_inner(&GRADING_ERROR);
-    let message = failure.to_string();
-    let core::GradingFailure::VerificationHarnessError { detail } = &failure;
-    let build = || -> Result<Error, Error> {
-        let exception = class.new_instance((message.as_str(),))?;
-        let object = RObject::try_convert(exception.as_value())?;
-        object.ivar_set("@failure", support::string(ruby, failure.kind()))?;
-        object.ivar_set("@detail", support::string(ruby, detail))?;
-        Ok(exception.into())
-    };
-    match build() {
+    match build_grading_error(ruby, failure) {
         Ok(error) | Err(error) => error,
     }
+}
+
+fn build_grading_error(ruby: &Ruby, failure: core::GradingFailure) -> Result<Error, Error> {
+    let class = ruby.get_inner(&GRADING_ERROR);
+    let exception = class.new_instance((failure.to_string(),))?;
+    let object = RObject::try_convert(exception.as_value())?;
+    object.ivar_set("@failure", support::string(ruby, failure.kind()))?;
+    let core::GradingFailure::VerificationHarnessError { detail } = failure;
+    object.ivar_set("@detail", support::string(ruby, &detail))?;
+    Ok(exception.into())
 }
 
 fn error_case_id(this: RObject) -> Result<RValue, Error> {

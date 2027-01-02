@@ -4,12 +4,8 @@ use genius_bench_kernel as core;
 use magnus::prelude::*;
 use magnus::{Error, RArray, RModule, Ruby, Value as RValue, method};
 
-pub(crate) fn check_predicate_depth(
-    ruby: &Ruby,
-    predicate: &core::Predicate,
-    depth: usize,
-) -> Result<(), Error> {
-    support::check_depth(ruby, depth + predicate.nesting_depth(), "Predicate")
+fn check_nested_depth(ruby: &Ruby, predicate: &core::Predicate) -> Result<(), Error> {
+    support::check_depth(ruby, 1 + predicate.nesting_depth(), "Predicate")
 }
 
 #[derive(Clone)]
@@ -100,7 +96,7 @@ impl Variants for Predicate {
             },
             _ => {
                 let check = <&Predicate>::try_convert(fields[0])?.0.clone();
-                check_predicate_depth(ruby, &check, 1)?;
+                check_nested_depth(ruby, &check)?;
                 core::Predicate::Not {
                     check: Box::new(check),
                 }
@@ -114,7 +110,7 @@ fn nested_checks(ruby: &Ruby, value: RValue) -> Result<Vec<(String, core::Predic
         Ok(<&Predicate>::try_convert(item)?.0.clone())
     })?;
     for (_, check) in &checks {
-        check_predicate_depth(ruby, check, 1)?;
+        check_nested_depth(ruby, check)?;
     }
     Ok(checks)
 }
