@@ -31,12 +31,13 @@ fn convert(
     if let Some(scalar) = scalar_value(ruby, value)? {
         return Ok(scalar);
     }
-    support::check_depth(ruby, depth + 1, "Kernel value")?;
+    let child_depth = depth + 1;
+    support::check_depth(ruby, child_depth, "Kernel value")?;
     let address = value.as_raw() as usize;
     if !active.insert(address) {
         return Err(support::argument_error(ruby, "Cyclic kernel value".into()));
     }
-    let result = nested_value(ruby, value, active, depth + 1);
+    let result = nested_value(ruby, value, active, child_depth);
     active.remove(&address);
     result
 }
@@ -54,22 +55,25 @@ fn native_value(ruby: &Ruby, value: RValue, depth: usize) -> Result<Option<core:
 }
 
 fn scalar_value(ruby: &Ruby, value: RValue) -> Result<Option<core::Value>, Error> {
-    let scalar = if value.is_nil() {
-        core::Value::Null
-    } else if value.is_kind_of(ruby.class_true_class()) {
-        core::Value::Bool(true)
-    } else if value.is_kind_of(ruby.class_false_class()) {
-        core::Value::Bool(false)
-    } else if let Some(number) = Integer::from_value(value) {
-        core::Value::Int(number.to_i64()?)
-    } else if let Some(number) = Float::from_value(value) {
-        core::Value::Float(number.to_f64())
-    } else if let Some(text) = RString::from_value(value) {
-        core::Value::String(text.to_string()?)
-    } else {
-        return Ok(None);
-    };
-    Ok(Some(scalar))
+    if value.is_nil() {
+        return Ok(Some(core::Value::Null));
+    }
+    if value.is_kind_of(ruby.class_true_class()) {
+        return Ok(Some(core::Value::Bool(true)));
+    }
+    if value.is_kind_of(ruby.class_false_class()) {
+        return Ok(Some(core::Value::Bool(false)));
+    }
+    if let Some(number) = Integer::from_value(value) {
+        return Ok(Some(core::Value::Int(number.to_i64()?)));
+    }
+    if let Some(number) = Float::from_value(value) {
+        return Ok(Some(core::Value::Float(number.to_f64())));
+    }
+    if let Some(text) = RString::from_value(value) {
+        return Ok(Some(core::Value::String(text.to_string()?)));
+    }
+    Ok(None)
 }
 
 fn nested_value(

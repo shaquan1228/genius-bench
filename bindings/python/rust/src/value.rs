@@ -44,20 +44,22 @@ fn native_value(value: &Bound<'_, PyAny>, depth: usize) -> PyResult<Option<core:
 }
 
 fn scalar_value(value: &Bound<'_, PyAny>) -> PyResult<Option<core::Value>> {
-    let scalar = if value.is_none() {
-        core::Value::Null
-    } else if value.is_instance_of::<PyBool>() {
-        core::Value::Bool(value.extract()?)
-    } else if value.is_instance_of::<PyInt>() {
-        core::Value::Int(value.extract()?)
-    } else if value.is_instance_of::<PyFloat>() {
-        core::Value::Float(value.extract()?)
-    } else if value.is_instance_of::<PyString>() {
-        core::Value::String(value.extract()?)
-    } else {
-        return Ok(None);
-    };
-    Ok(Some(scalar))
+    if value.is_none() {
+        return Ok(Some(core::Value::Null));
+    }
+    if value.is_instance_of::<PyBool>() {
+        return Ok(Some(core::Value::Bool(value.extract()?)));
+    }
+    if value.is_instance_of::<PyInt>() {
+        return Ok(Some(core::Value::Int(value.extract()?)));
+    }
+    if value.is_instance_of::<PyFloat>() {
+        return Ok(Some(core::Value::Float(value.extract()?)));
+    }
+    if value.is_instance_of::<PyString>() {
+        return Ok(Some(core::Value::String(value.extract()?)));
+    }
+    Ok(None)
 }
 
 fn nested_value(

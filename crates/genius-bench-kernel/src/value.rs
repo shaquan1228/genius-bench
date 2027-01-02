@@ -57,19 +57,20 @@ impl Value {
     /// Returns how many lists and records nest inside one another, counting this value.
     pub fn nesting_depth(&self) -> usize {
         let mut deepest = 0;
-        let mut pending = vec![(self, 0)];
+        let mut pending = vec![(self, 1)];
         while let Some((value, depth)) = pending.pop() {
             match value {
                 Self::List(items) => {
-                    deepest = deepest.max(depth + 1);
                     pending.extend(items.iter().map(|item| (item, depth + 1)));
                 }
                 Self::Record(fields) => {
-                    deepest = deepest.max(depth + 1);
                     pending.extend(fields.iter().map(|(_, item)| (item, depth + 1)));
                 }
-                Self::Null | Self::Bool(_) | Self::Int(_) | Self::Float(_) | Self::String(_) => {}
+                Self::Null | Self::Bool(_) | Self::Int(_) | Self::Float(_) | Self::String(_) => {
+                    continue;
+                }
             }
+            deepest = deepest.max(depth);
         }
         deepest
     }
