@@ -99,6 +99,11 @@ RSpec.describe GeniusBench::Value do
         expect(kernel("héllo 日本語").value).to eq("héllo 日本語")
       end
 
+      it "accepts String subclasses" do
+        text = Class.new(String).new("hello")
+        expect(kernel(text).value).to eq("hello")
+      end
+
       it "transcodes compatible encodings" do
         expect(kernel("héllo".encode("ISO-8859-1")).value).to eq("héllo")
       end

@@ -5,9 +5,9 @@ use magnus::prelude::*;
 use magnus::rb_sys::AsRawValue;
 use magnus::typed_data::Obj;
 use magnus::{
-    Error, Float, Integer, IntoValue, RArray, RHash, RModule, RString, Ruby, Value as RValue,
-    function, method,
+    Error, Float, IntoValue, RArray, RHash, RModule, Ruby, Value as RValue, function, method,
 };
+use rb_sys::{RB_TYPE, ruby_value_type::*};
 use std::collections::HashSet;
 use std::fmt;
 
@@ -28,7 +28,7 @@ fn convert(
     if let Some(native) = native_value(ruby, value, depth)? {
         return Ok(native);
     }
-    if let Some(scalar) = scalar_value(ruby, value)? {
+    if let Some(scalar) = scalar_value(value)? {
         return Ok(scalar);
     }
     let child_depth = depth + 1;
@@ -54,26 +54,19 @@ fn native_value(ruby: &Ruby, value: RValue, depth: usize) -> Result<Option<core:
     Ok(Some(native.clone()))
 }
 
-fn scalar_value(ruby: &Ruby, value: RValue) -> Result<Option<core::Value>, Error> {
-    if value.is_nil() {
-        return Ok(Some(core::Value::Null));
-    }
-    if value.is_kind_of(ruby.class_true_class()) {
-        return Ok(Some(core::Value::Bool(true)));
-    }
-    if value.is_kind_of(ruby.class_false_class()) {
-        return Ok(Some(core::Value::Bool(false)));
-    }
-    if let Some(number) = Integer::from_value(value) {
-        return Ok(Some(core::Value::Int(number.to_i64()?)));
-    }
-    if let Some(number) = Float::from_value(value) {
-        return Ok(Some(core::Value::Float(number.to_f64())));
-    }
-    if let Some(text) = RString::from_value(value) {
-        return Ok(Some(core::Value::String(text.to_string()?)));
-    }
-    Ok(None)
+fn scalar_value(value: RValue) -> Result<Option<core::Value>, Error> {
+    // SAFETY: Magnus supplied a live Ruby value on the Ruby thread.
+    let kind = unsafe { RB_TYPE(value.as_raw()) };
+    let scalar = match kind {
+        RUBY_T_NIL => core::Value::Null,
+        RUBY_T_TRUE => core::Value::Bool(true),
+        RUBY_T_FALSE => core::Value::Bool(false),
+        RUBY_T_FIXNUM | RUBY_T_BIGNUM => core::Value::Int(i64::try_convert(value)?),
+        RUBY_T_FLOAT => core::Value::Float(Float::try_convert(value)?.to_f64()),
+        RUBY_T_STRING => core::Value::String(String::try_convert(value)?),
+        _ => return Ok(None),
+    };
+    Ok(Some(scalar))
 }
 
 fn nested_value(
