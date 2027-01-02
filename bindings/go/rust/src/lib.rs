@@ -86,11 +86,6 @@ impl Buffer<InputFile> {
     }
 }
 
-const GB_NULL: u8 = 0;
-const GB_FALSE: u8 = 1;
-const GB_TRUE: u8 = 2;
-const GB_STRING: u8 = 3;
-
 #[repr(C)]
 struct InputValue {
     tag: u8,
@@ -98,20 +93,21 @@ struct InputValue {
 }
 
 impl InputValue {
+    const NULL: u8 = 0;
+    const FALSE: u8 = 1;
+    const TRUE: u8 = 2;
+    const STRING: u8 = 3;
+
     fn value(&self) -> Result<Value, Reply> {
         match self.tag {
-            GB_NULL => Ok(Value::Null),
-            GB_FALSE => Ok(Value::Bool(false)),
-            GB_TRUE => Ok(Value::Bool(true)),
-            GB_STRING => Ok(Value::String(self.text.string()?)),
+            Self::NULL => Ok(Value::Null),
+            Self::FALSE => Ok(Value::Bool(false)),
+            Self::TRUE => Ok(Value::Bool(true)),
+            Self::STRING => Ok(Value::String(self.text.string()?)),
             _ => Err(Reply::Invalid("Invalid value tag")),
         }
     }
 }
-
-const GB_PRESENT: u8 = 0;
-const GB_EQUALS: u8 = 1;
-const GB_CHECK: u8 = 2;
 
 #[repr(C)]
 struct InputTask {
@@ -129,6 +125,10 @@ struct InputTask {
 type Task = CoreTask<Option<Criterion>>;
 
 impl InputTask {
+    const PRESENT: u8 = 0;
+    const EQUALS: u8 = 1;
+    const CHECK: u8 = 2;
+
     fn task(&self) -> Result<Task, Reply> {
         let id = self.id.string()?;
         let fixture = self.fixture.files()?;
@@ -147,26 +147,19 @@ impl InputTask {
 
     fn declared_criterion(&self) -> Result<Option<Criterion>, Reply> {
         let predicate = match self.criterion {
-            GB_PRESENT => Predicate::Present {
+            Self::PRESENT => Predicate::Present {
                 path: self.predicate_path.strings()?,
             },
-            GB_EQUALS => Predicate::Equals {
+            Self::EQUALS => Predicate::Equals {
                 path: self.predicate_path.strings()?,
                 expected: self.expected.value()?,
             },
-            GB_CHECK => return Ok(None),
+            Self::CHECK => return Ok(None),
             _ => return Err(Reply::Invalid("Invalid criterion tag")),
         };
         Ok(Some(Criterion::State { predicate }))
     }
 }
-
-const GB_UNCHECKED: u8 = 0;
-const GB_PASSED: u8 = 1;
-const GB_FAILED: u8 = 2;
-const GB_INVALID_SUBMISSION: u8 = 3;
-const GB_TIMED_OUT: u8 = 4;
-const GB_HARNESS_ERROR: u8 = 5;
 
 #[repr(C)]
 struct InputVerification {
@@ -175,14 +168,21 @@ struct InputVerification {
 }
 
 impl InputVerification {
+    const UNCHECKED: u8 = 0;
+    const PASSED: u8 = 1;
+    const FAILED: u8 = 2;
+    const INVALID_SUBMISSION: u8 = 3;
+    const TIMED_OUT: u8 = 4;
+    const HARNESS_ERROR: u8 = 5;
+
     fn verification(&self) -> Result<Verification, Reply> {
         match self.tag {
-            GB_UNCHECKED => Ok(Verification::Unchecked),
-            GB_PASSED => Ok(Verification::Passed),
-            GB_FAILED => Ok(Verification::Failed),
-            GB_INVALID_SUBMISSION => Ok(Verification::InvalidSubmission),
-            GB_TIMED_OUT => Ok(Verification::TimedOut),
-            GB_HARNESS_ERROR => Ok(Verification::HarnessError {
+            Self::UNCHECKED => Ok(Verification::Unchecked),
+            Self::PASSED => Ok(Verification::Passed),
+            Self::FAILED => Ok(Verification::Failed),
+            Self::INVALID_SUBMISSION => Ok(Verification::InvalidSubmission),
+            Self::TIMED_OUT => Ok(Verification::TimedOut),
+            Self::HARNESS_ERROR => Ok(Verification::HarnessError {
                 detail: self.detail.string()?,
             }),
             _ => Err(Reply::Invalid("Invalid verification tag")),
@@ -283,11 +283,6 @@ unsafe extern "C" fn genius_bench_go_grade(
     })
 }
 
-const GB_SCORES: u8 = 0;
-const GB_VALIDATION: u8 = 1;
-const GB_GRADING: u8 = 2;
-const GB_INVALID_INPUT: u8 = 3;
-
 #[repr(C)]
 struct ReplyInfo {
     tag: u8,
@@ -296,22 +291,29 @@ struct ReplyInfo {
     detail: Text,
 }
 
+impl ReplyInfo {
+    const SCORES: u8 = 0;
+    const VALIDATION: u8 = 1;
+    const GRADING: u8 = 2;
+    const INVALID_INPUT: u8 = 3;
+}
+
 #[unsafe(no_mangle)]
 unsafe extern "C" fn genius_bench_go_info(reply: *const Reply) -> ReplyInfo {
     let (tag, count, code, detail) = match unsafe { reply.as_ref() } {
-        Some(Reply::Scores(scores)) => (GB_SCORES, scores.len(), "", ""),
+        Some(Reply::Scores(scores)) => (ReplyInfo::SCORES, scores.len(), "", ""),
         Some(Reply::Validation(failure)) => (
-            GB_VALIDATION,
+            ReplyInfo::VALIDATION,
             failure.issues.len(),
             failure.case_id.as_deref().unwrap_or_default(),
             "",
         ),
         Some(Reply::Grading(failure)) => {
             let GradingFailure::VerificationHarnessError { detail } = failure;
-            (GB_GRADING, 0, failure.kind(), detail.as_str())
+            (ReplyInfo::GRADING, 0, failure.kind(), detail.as_str())
         }
-        Some(Reply::Invalid(detail)) => (GB_INVALID_INPUT, 0, "", *detail),
-        None => (GB_INVALID_INPUT, 0, "", "Missing grading result"),
+        Some(Reply::Invalid(detail)) => (ReplyInfo::INVALID_INPUT, 0, "", *detail),
+        None => (ReplyInfo::INVALID_INPUT, 0, "", "Missing grading result"),
     };
     ReplyInfo {
         tag,
@@ -369,21 +371,21 @@ mod tests {
             predicate_path: (&[][..]).into(),
             allowed_files: (&[][..]).into(),
             completion: InputValue {
-                tag: 0,
+                tag: InputValue::NULL,
                 text: "".into(),
             },
             expected: InputValue {
-                tag: 0,
+                tag: InputValue::NULL,
                 text: "".into(),
             },
-            criterion: 0,
+            criterion: InputTask::PRESENT,
         };
         let mut task = ptr::dangling_mut();
         unsafe {
             let reply = genius_bench_go_new_task(&input, &mut task);
             assert!(task.is_null());
             let info = genius_bench_go_info(reply);
-            assert_eq!((info.tag, info.count), (1, 1));
+            assert_eq!((info.tag, info.count), (ReplyInfo::VALIDATION, 1));
             assert_eq!(info.code.read().unwrap(), b"bad/id");
             let issue = genius_bench_go_get_row(reply, 0);
             assert_eq!(issue.name.read().unwrap(), b"id");
@@ -399,7 +401,7 @@ mod tests {
             let reply = genius_bench_go_new_task(ptr::null(), &mut task);
             assert!(task.is_null());
             let info = genius_bench_go_info(reply);
-            assert_eq!(info.tag, 3);
+            assert_eq!(info.tag, ReplyInfo::INVALID_INPUT);
             assert!(info.code.data.is_null());
             assert_eq!(info.detail.read().unwrap(), b"Missing task declaration");
             genius_bench_go_free_result(reply);
